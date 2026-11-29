@@ -8,6 +8,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { createCasino } from './casino-ui.mjs';
 import { createLotto } from './lotto-ui.mjs';
+import { createPredict } from './predict-ui.mjs';
 
 const WORKER_URL = 'https://laetti-press.der-alles-schecker.workers.dev';
 
@@ -112,6 +113,7 @@ function init() {
   const drafts = {};
   const casino = createCasino({ S, api: (r, p) => api(r, p), render: () => render(), esc, db, ref, onValue });
   const lotto = createLotto({ S, api: (r, p) => api(r, p), apiQuiet: (r, p) => apiQuiet(r, p), render: () => render(), esc });
+  const predict = createPredict({ S, root, drafts, api: (r, p) => api(r, p), apiQuiet: (r, p) => apiQuiet(r, p), render: () => render(), esc });
   let dailyDate = today(), dailyUnsub = null, dailyLoaded = false, quizInit = '', defsLoaded = false, defsInit = '';
 
   // ---------- Firebase ----------
@@ -266,8 +268,8 @@ function init() {
       gossip: !!(S.daily && S.daily.gossip) && seenGossip() !== dailyDate && S.tab !== 'gossip',
       cards: m && m.points >= (defsOk() ? Math.min(...Object.values(S.defs.config.packs).map(x => x.price)) : 100) && S.tab !== 'cards',
     };
-    const tabs = [['garden', '🥒 Garten'], ['quiz', '🧠 Quiz'], ['gossip', '🗞️ Klatsch'], ['cards', '🃏 Karten'], ['casino', '🎰 Casino'], ['lotto', '🎟️ Lotto'], ['liga', '👥 Liga']];
-    const body = { garden: gardenHtml, quiz: quizHtml, gossip: gossipHtml, cards: cardsHtml, casino: casino.html, lotto: lotto.html, liga: ligaHtml }[S.tab]();
+    const tabs = [['garden', '🥒 Garten'], ['quiz', '🧠 Quiz'], ['gossip', '🗞️ Klatsch'], ['cards', '🃏 Karten'], ['casino', '🎰 Casino'], ['lotto', '🎟️ Lotto'], ['predict', '🔮 Predict'], ['liga', '👥 Liga']];
+    const body = { garden: gardenHtml, quiz: quizHtml, gossip: gossipHtml, cards: cardsHtml, casino: casino.html, lotto: lotto.html, predict: predict.html, liga: ligaHtml }[S.tab]();
     root.innerHTML = `<div class="card-title"><span>🥒 Gurkengarten</span>${m ? `<span style="font-size:0.85rem;color:var(--y);">${m.points} Punkte</span>` : ''}</div>
       <div class="tabs" style="margin-bottom:12px;flex-wrap:nowrap;overflow-x:auto;">${tabs.map(([k, l]) =>
         `<button class="tab-btn ${S.tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${l}${dot[k] ? ' <span style="color:#e10600;" aria-label="neu">●</span>' : ''}</button>`).join('')}</div>
@@ -424,6 +426,7 @@ function init() {
     }
     if (a.startsWith('cs_')) return S.login ? casino.act(a, data) : undefined;
     if (a.startsWith('lt_')) return S.login ? lotto.act(a, data) : undefined;
+    if (a.startsWith('pr_')) return S.login ? predict.act(a, data) : undefined;
     if (!S.login || S.pending) return;
     if (a === 'claim') {
       const j = await api('claim', {});
