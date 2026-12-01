@@ -17,9 +17,11 @@ if (!document.getElementById('pr-style')) {
 .pr-q{font:800 3rem/1 var(--hd);color:var(--y)}
 .pr-title{font-weight:800;font-size:1.05rem;margin:6px 0 2px}
 .pr-desc{font-size:.78rem;color:var(--m);margin-bottom:10px}
-.pr-face{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,var(--c,#3a4a40),#0e1a14 95%);display:flex;flex-direction:column;justify-content:flex-end}
+.pr-face{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#1b2820;display:flex;flex-direction:column;justify-content:flex-end}
+.pr-face:after{content:'';position:absolute;right:0;top:0;bottom:0;width:6px;background:var(--c,#3a4a40);z-index:3}
 .pr-face img{position:absolute;left:0;top:0;width:100%;height:84%;object-fit:contain;object-position:center bottom}
-.pr-ini{position:absolute;top:28%;left:0;right:0;text-align:center;font:800 1.5rem var(--hd);opacity:.45}
+.pr-ini{display:none;position:absolute;top:28%;left:0;right:0;text-align:center;font:800 1.5rem var(--hd);opacity:.45}
+.pr-face:not(.has) .pr-ini,.pr-face.noimg .pr-ini{display:block}
 .pr-fn{position:relative;background:rgba(0,0,0,.6);font-size:.66rem;font-weight:800;text-align:center;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pr-opt{position:relative;background:none;border:2px solid transparent;border-radius:12px;padding:3px;cursor:pointer;color:var(--tx);text-align:center;font:inherit}
 .pr-opt.sel{border-color:var(--y)}.pr-opt.ok{border-color:#5ee08a}.pr-opt.used{opacity:.4}.pr-opt:disabled{cursor:default}
@@ -54,7 +56,34 @@ if (!document.getElementById('pr-style')) {
 .pr-chip:disabled{opacity:.5;cursor:default}
 .pr-nav{display:flex;justify-content:space-between;gap:10px}
 .pr-nav button{flex:1;background:var(--s3);border:0;border-radius:24px;padding:11px;color:var(--tx);font-weight:700;cursor:pointer}
-.pr-nav button:disabled{opacity:.35;cursor:default}`;
+.pr-nav button:disabled{opacity:.35;cursor:default}
+.pr-av{position:relative;display:inline-flex;width:44px;height:44px;border-radius:50%;overflow:hidden;background:#243229;align-items:center;justify-content:center;flex:0 0 auto}
+.pr-av.big{width:76px;height:76px}
+.pr-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
+.pr-av i{display:none;font:800 .7rem var(--hd);font-style:normal;opacity:.6}
+.pr-av:not(.has) i,.pr-av.noimg i{display:block}
+.pr-lr{display:flex;align-items:center;gap:12px;width:100%;background:#000;border:1px solid #2a3040;border-radius:14px;padding:10px 12px;margin-bottom:8px;cursor:pointer;box-shadow:inset -6px 0 0 var(--c,#3a4a40);color:var(--tx);font:inherit;text-align:left}
+.pr-lr.ok{border-color:#5ee08a}.pr-lr.static{cursor:default}
+.pr-ln{flex:1;min-width:0;line-height:1.2}.pr-ln small{display:block;color:var(--m);font-size:.78rem}
+.pr-lp{font-weight:800;font-size:.9rem;white-space:nowrap}
+.pr-lb{width:34px;height:34px;border-radius:50%;background:#f1ece6;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;flex:0 0 auto}
+#predictSheet{position:fixed;inset:0;z-index:70;background:#0b0d14;display:none;flex-direction:column;overscroll-behavior:contain}
+#predictSheet.on{display:flex}
+.pr-sh-h{display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;font:800 1.15rem var(--hd);background:#12151f}
+.pr-sh-h button{background:none;border:0;color:#fff;font-size:1.6rem;cursor:pointer}
+.pr-pv-row{display:flex;justify-content:space-around;padding:16px 8px 12px;background:#000}
+.pr-pv{position:relative;text-align:center;width:90px}
+.pr-pv .pr-av{background:#243229}
+.pr-pv .pr-x{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;border:0;background:#f1ece6;color:#111;font-weight:800;cursor:pointer}
+.pr-pv .pr-pl{display:block;margin-top:16px;font:800 1.2rem var(--hd)}
+.pr-pv .pr-empty{width:76px;height:76px;aspect-ratio:auto;border-radius:50%;margin:0 auto;font-size:1.2rem}
+.pr-sh-th{display:flex;justify-content:space-between;margin:10px 14px 0;padding:10px 18px;border-radius:24px;background:#3a3d48;font-weight:700;font-size:.85rem}
+.pr-sl-list{flex:1;overflow-y:auto;padding:10px 14px;-webkit-overflow-scrolling:touch}
+.pr-sl-list .pr-lr.on{border-color:#fff4}.pr-sl-list .pr-lr:not(.on){opacity:.6}.pr-sl-list .pr-lr.off{opacity:.3;cursor:default}
+.pr-sl-list .pr-lr:not(.on) .pr-lb{background:#1b2030;color:#aaa}
+.pr-sh-f{padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:#12151f}
+.pr-sh-f .btn{background:#e10600;color:#fff;border-radius:24px;margin-top:0}
+.pr-sh-f .ghost{background:none;border:0;color:#fff;margin-top:6px}`;
   document.head.appendChild(st);
 }
 
@@ -102,15 +131,21 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
   function faceOf(label, kind) {
     if (kind === 'team') {
       const n = norm(label), k = (HELM_KEYS.find(([w]) => n.includes(w)) || [])[1];
-      return { photo: k ? `helmet_${k}.png` : '', color: k ? HC[k] : '#3a4a40' };
+      return { photo: k ? `helmet_${k}.png` : '', color: k ? HC[k] : '#3a4a40', full: label, team: '' };
     }
     const n = norm(label), ai = (S.roster || []).filter(d => !d.human && d.name);
     const hit = ai.find(d => norm(d.name).split(/\s+/).pop() === n) || ai.find(d => norm(d.name) === n) || ai.find(d => norm(d.name).includes(n));
-    return { photo: (hit && hit.photo) || '', color: (hit && TC[hit.team]) || '#3a4a40' };
+    return { photo: (hit && hit.photo) || '', color: (hit && TC[hit.team]) || '#3a4a40', full: (hit && hit.name) || '', team: (hit && hit.team) || '' };
   }
+  const imgTag = photo => `<img src="${esc(photo)}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">`;
+  const ini = label => esc(String(label).slice(0, 3).toUpperCase());
+  const avatar = (label, kind, big) => { const f = faceOf(label, kind); return `<span class="pr-av ${big ? 'big' : ''} ${f.photo ? 'has' : ''}">${f.photo ? imgTag(f.photo) : ''}<i>${ini(label)}</i></span>`; };
+  const nameHtml = (label, kind) => { const f = faceOf(label, kind); if (kind === 'team' || !f.full) return `<b>${esc(kind === 'team' ? label : String(label).toUpperCase())}</b>`; const w = f.full.split(/\s+/), last = w.pop(); return `${esc(w.join(' '))} <b>${esc(last.toUpperCase())}</b>`; };
+  // eine Zeile wie im offiziellen F1 Predict: Foto, Name, Team, Punkte
+  const rowHtml = (o, kind, attrs, right, cls) => { const f = faceOf(o.label, kind); return `<${attrs.startsWith('data-act') || attrs.startsWith('data-sh') ? 'button' : 'div'} class="pr-lr ${cls || ''}" style="--c:${f.color}" ${attrs}>${avatar(o.label, kind)}<span class="pr-ln">${nameHtml(o.label, kind)}<small>${esc(f.team)}</small></span><span class="pr-lp">${o.pts} pts.</span>${right || ''}</${attrs.startsWith('data-act') || attrs.startsWith('data-sh') ? 'button' : 'div'}>`; };
   const faceHtml = (label, kind) => {
     const f = faceOf(label, kind);
-    return `<div class="pr-face" style="--c:${f.color}">${f.photo ? `<img src="${esc(f.photo)}" alt="" onerror="this.remove()">` : ''}<span class="pr-ini">${esc(String(label).slice(0, 3).toUpperCase())}</span><div class="pr-fn">${esc(label)}</div></div>`;
+    return `<div class="pr-face ${f.photo ? 'has' : ''}" style="--c:${f.color}">${f.photo ? imgTag(f.photo) : ''}<span class="pr-ini">${ini(label)}</span><div class="pr-fn">${esc(label)}</div></div>`;
   };
   const bar = (R, me) => {
     const s = R.summary && R.summary.scores && R.summary.scores[me];
@@ -129,22 +164,19 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
       const pa = a || {}, order = [['p2', '2'], ['p1', '1'], ['p3', '3']], sfx = { 1: 'st', 2: 'nd', 3: 'rd' };
       body = `<div class="pr-podium">${order.map(([s, n]) => {
         const o = pa[s] ? optOf(q, pa[s]) : null;
-        return `<div><div class="pr-slot">${o ? faceHtml(o.label, 'driver') : '<div class="pr-empty">?</div>'}${open ? `<button class="pr-edit" data-act="pr_slot" data-slot="${s}" aria-label="Platz ${n} wählen">✎</button>` : ''}</div>
+        return `<div><div class="pr-slot">${o ? faceHtml(o.label, 'driver') : '<div class="pr-empty">?</div>'}${open ? `<button class="pr-edit" data-act="pr_open" data-q="${id}" aria-label="Platz ${n} wählen">✎</button>` : ''}</div>
           <div class="pr-place">${n}<span style="font-size:.7rem">${sfx[n]}</span></div><span class="pr-pill">${o ? o.pts + ' Pkt' : '– Pkt'}</span></div>`;
       }).join('')}</div>`;
-      if (open && P.slot && P.slot.q === id) {
-        const used = Object.entries(pa).filter(([s]) => s !== P.slot.slot).map(([, v]) => v);
-        body += `<div style="margin-top:18px;font-size:.8rem;color:var(--m);">Wähle Platz ${P.slot.slot.slice(1)} (wenige Punkte oben, viele unten):</div><div class="pr-grid" style="margin-top:8px;">${byPts(q.options).map(o =>
-          `<button class="pr-opt ${pa[P.slot.slot] === o.id ? 'sel' : ''} ${used.includes(o.id) ? 'used' : ''}" data-act="pr_setslot" data-o="${esc(o.id)}"><span class="pr-chk">✓</span>${faceHtml(o.label, 'driver')}<span class="pr-pill">${o.pts} Pkt</span></button>`).join('')}</div>`;
-      }
       if (!open && res && !res.void) body += `<div style="font-size:.8rem;color:var(--m);margin-top:10px;text-align:center;">Ergebnis: ${esc(answerText(q, res))}</div>`;
     } else if (kind === 'duel') {
       const [x, y] = q.options;
       const b = o => `<button class="pr-opt ${a === o.id ? 'sel' : ''} ${correct && correct.includes(o.id) ? 'ok' : ''}" ${dis} data-act="pr_pick" data-q="${id}" data-o="${esc(o.id)}"><span class="pr-chk">✓</span>${faceHtml(o.label, 'driver')}<span class="pr-pill">${o.pts} Pkt</span></button>`;
       body = `<div class="pr-duel">${b(x)}<div class="pr-vs">VS</div>${b(y)}</div>`;
     } else if (kind === 'drivers' || kind === 'teams') {
-      body = `<div class="pr-grid">${byPts(q.options).map(o =>
-        `<button class="pr-opt ${a === o.id ? 'sel' : ''} ${correct && correct.includes(o.id) ? 'ok' : ''}" ${dis} data-act="pr_pick" data-q="${id}" data-o="${esc(o.id)}"><span class="pr-chk">✓</span>${faceHtml(o.label, fk)}<span class="pr-pill">${o.pts} Pkt</span></button>`).join('')}</div>`;
+      const o = a ? optOf(q, a) : null;
+      body = o ? rowHtml(o, fk, open ? `data-act="pr_open" data-q="${id}"` : '', open ? '<span class="pr-lb">✎</span>' : '', (correct && correct.includes(o.id) ? 'ok ' : '') + (open ? '' : 'static'))
+        : open ? `<button class="pr-lr" data-act="pr_open" data-q="${id}" style="--c:#3a4a40"><span class="pr-av"><i>+</i></span><span class="pr-ln"><b>${kind === 'teams' ? 'Team' : 'Fahrer'} aus der Liste auswählen</b></span></button>` : '<div style="color:var(--m);font-size:.85rem;">Kein Tipp abgegeben.</div>';
+      if (!open && correct && correct.length) body += `<div style="font-size:.8rem;color:#5ee08a;margin-top:6px;">Richtig: ${esc(correct.map(c => lab(q, c)).join(', '))}</div>`;
     } else if (kind === 'slider') {
       const opts = byNum(q.options), i = Math.max(0, opts.findIndex(o => o.id === a)), o = a !== undefined && a !== null ? opts[i] : null;
       body = `<div class="pr-num" id="prVal">${o ? esc(o.label) : '–'}</div><div style="text-align:center;"><span class="pr-pill" id="prPts">${o ? o.pts + ' Pkt' : 'noch kein Tipp'}</span></div>
@@ -155,7 +187,7 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
     }
 
     const chipOn = P.tx === id;
-    return `<div class="slot-card" style="margin-top:0;">
+    return `<div class="slot-card" id="prCard" style="margin-top:0;">
       <div class="pr-q">Q${qnum(id)}</div><div class="pr-title">${esc(q.title)}</div><div class="pr-desc">${esc(DESC[id] || '')}</div>${body}
       ${res && res.void ? '<div class="note" style="margin-top:10px;">Frage annulliert, keine Punkte.</div>' : ''}
       ${sc ? `<div style="margin-top:10px;font-size:.85rem;color:${sc.pts ? 'var(--ok)' : 'var(--m)'};">${sc.pts ? '+' + sc.pts + ' Punkte' : '0 Punkte'}${sc.x2 ? ' (2X)' : ''}${sc.exact ? ` · ${sc.exact}× exakte Position` : ''}</div>` : ''}
@@ -209,22 +241,75 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
   root.addEventListener('input', e => { const id = e.target.dataset && e.target.dataset.prs; if (id) setSlider(id, +e.target.value); });
   root.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.prs) render(); }); // Punkte-Anzeige und Fortschrittspunkte nachziehen
 
+  // ---------------------------------------------------------------- Auswahlfenster (wie im offiziellen F1 Predict)
+  // Eigenes Fenster über der Seite: kein langes Scrollen, die Seite dahinter bleibt an ihrer Stelle.
+  const sh = document.createElement('div'); sh.id = 'predictSheet'; document.body.appendChild(sh);
+  let SH = null;
+  const sfx = { 1: 'st', 2: 'nd', 3: 'rd' };
+  function renderSheet() {
+    if (!SH) { sh.classList.remove('on'); sh.innerHTML = ''; document.body.style.overflow = ''; return; }
+    const R = cur(), q = R.questions[SH.q], pod = SH.kind === 'podium', fk = SH.fk;
+    const old = sh.querySelector('.pr-sl-list'), top = old ? old.scrollTop : 0;
+    const sel = pod ? ['p1', 'p2', 'p3'].map(x => SH.podium[x]) : [SH.id], full = pod && sel.every(Boolean);
+    const pv = pod
+      ? ['p1', 'p2', 'p3'].map((s, i) => { const o = SH.podium[s] ? optOf(q, SH.podium[s]) : null; return `<div class="pr-pv">${o ? avatar(o.label, fk, true) : '<div class="pr-empty">' + (i + 1) + '</div>'}${o ? `<button class="pr-x" data-sh="rmslot" data-s="${s}" aria-label="entfernen">✕</button>` : ''}<span class="pr-pl">${i + 1}<small style="font-size:.7rem">${sfx[i + 1]}</small></span></div>`; }).join('')
+      : (() => { const o = SH.id ? optOf(q, SH.id) : null; return `<div class="pr-pv">${o ? avatar(o.label, fk, true) : '<div class="pr-empty">?</div>'}${o ? '<button class="pr-x" data-sh="rm" data-o="' + esc(o.id) + '" aria-label="entfernen">✕</button>' : ''}<span class="pr-pl"></span></div>`; })();
+    const list = byPts(q.options).map(o => { const on = sel.includes(o.id), off = !on && (full || false);
+      return rowHtml(o, fk, `data-sh="${off ? 'none' : 'toggle'}" data-o="${esc(o.id)}"`, `<span class="pr-lb">${on ? '✕' : '＋'}</span>`, (on ? 'on' : '') + (off ? ' off' : '')); }).join('');
+    sh.innerHTML = `<div class="pr-sh-h"><span>Aus der Liste auswählen</span><button data-sh="close" aria-label="schließen">✕</button></div>
+      <div class="pr-pv-row">${pv}</div>
+      <div class="pr-sh-th"><span>${fk === 'team' ? 'Team' : 'Fahrer'}</span><span>Punkte</span></div>
+      <div class="pr-sl-list">${list}</div>
+      <div class="pr-sh-f">${SH.msg ? `<div style="color:#ff7b6b;font-size:.85rem;text-align:center;margin-bottom:8px;">${esc(SH.msg)}</div>` : ''}<button class="btn" data-sh="save">Auswahl speichern</button><button class="btn ghost" data-sh="clear">Löschen</button></div>`;
+    sh.classList.add('on'); document.body.style.overflow = 'hidden';
+    const l = sh.querySelector('.pr-sl-list'); if (l) l.scrollTop = top;
+  }
+  function openSheet(id) {
+    const R = cur(); if (!R || R.locked || R.settled || !R.questions[id]) return;
+    const q = R.questions[id], kind = kindOf(id, q), pod = kind === 'podium';
+    SH = { q: id, kind: pod ? 'podium' : 'single', fk: kind === 'teams' ? 'team' : 'driver', podium: pod ? { ...(P.a[id] || {}) } : null, id: pod ? null : (P.a[id] || null), msg: '' };
+    renderSheet();
+  }
+  sh.addEventListener('click', e => {
+    const t = e.target.closest('[data-sh]'); if (!t || !SH) return;
+    const a = t.dataset.sh, o = t.dataset.o, R = cur();
+    if (a === 'close') { SH = null; return renderSheet(); }
+    if (a === 'none') return;
+    SH.msg = '';
+    if (a === 'toggle') {
+      if (SH.kind === 'podium') {
+        const hit = ['p1', 'p2', 'p3'].find(s => SH.podium[s] === o);
+        if (hit) delete SH.podium[hit]; else { const free = ['p1', 'p2', 'p3'].find(s => !SH.podium[s]); if (free) SH.podium[free] = o; }
+      } else SH.id = SH.id === o ? null : o;
+    } else if (a === 'rm') SH.id = null;
+    else if (a === 'rmslot') delete SH.podium[t.dataset.s];
+    else if (a === 'clear') { delete P.a[SH.q]; P.dirty = true; SH = null; renderSheet(); return render(); }
+    else if (a === 'save') {
+      if (!R || R.locked || R.settled) { SH.msg = 'Der Abgabeschluss ist vorbei.'; return renderSheet(); }
+      if (SH.kind === 'podium') {
+        const pd = SH.podium;
+        if (!(pd.p1 && pd.p2 && pd.p3)) { SH.msg = 'Bitte drei Fahrer wählen.'; return renderSheet(); }
+        P.a[SH.q] = { p1: pd.p1, p2: pd.p2, p3: pd.p3 };
+      } else if (SH.id) P.a[SH.q] = SH.id; else delete P.a[SH.q];
+      P.dirty = true; SH = null; renderSheet(); return render();
+    }
+    renderSheet();
+  });
+
+  // Nach Frage-Wechsel wieder zur Frage hochscrollen (man steht sonst unten bei den Knöpfen)
+  const toCard = () => setTimeout(() => { const el = document.getElementById('prCard'); if (el) scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); }, 30);
+
   // ---------------------------------------------------------------- Aktionen
   async function act(a, d) {
     const R = cur(), open = R && !R.locked && !R.settled;
     if (a === 'pr_view') { P.view = d.v; S.msg = ''; return render(); }
     if (a === 'pr_race') { P.rid = d.id; P.step = 0; P.slot = null; const r = cur(); if (r) load(r); return render(); }
-    if (a === 'pr_go' && R) { const ids = qids(R); if (d.i === 'chip') { const k = ids.indexOf(P.tx); if (k >= 0) P.step = k; } else P.step = +d.i; P.slot = null; return render(); }
-    if (a === 'pr_prev') { P.step = Math.max(0, P.step - 1); P.slot = null; return render(); }
-    if (a === 'pr_next' && R) { P.step = Math.min(qids(R).length - 1, P.step + 1); P.slot = null; return render(); }
+    if (a === 'pr_go' && R) { const ids = qids(R); if (d.i === 'chip') { const k = ids.indexOf(P.tx); if (k >= 0) P.step = k; } else P.step = +d.i; render(); return toCard(); }
+    if (a === 'pr_open') return openSheet(d.q || (R && qids(R)[Math.min(P.step, qids(R).length - 1)]));
+    if (a === 'pr_prev') { P.step = Math.max(0, P.step - 1); render(); return toCard(); }
+    if (a === 'pr_next' && R) { P.step = Math.min(qids(R).length - 1, P.step + 1); render(); return toCard(); }
     if (a === 'pr_pick') { if (open) { P.a[d.q] = P.a[d.q] === d.o ? undefined : d.o; if (P.a[d.q] === undefined) delete P.a[d.q]; P.dirty = true; } return render(); }
     if (a === 'pr_tx') { if (open) { P.tx = P.tx === d.q ? null : d.q; P.dirty = true; } return render(); }
-    if (a === 'pr_slot' && R) { const id = qids(R)[Math.min(P.step, qids(R).length - 1)]; P.slot = P.slot && P.slot.slot === d.slot ? null : { q: id, slot: d.slot }; return render(); }
-    if (a === 'pr_setslot' && R && open && P.slot) {
-      const cp = { ...(P.a[P.slot.q] || {}) };
-      for (const s of ['p1', 'p2', 'p3']) if (s !== P.slot.slot && cp[s] === d.o) delete cp[s]; // Fahrer steht schon woanders: dort entfernen
-      cp[P.slot.slot] = d.o; P.a[P.slot.q] = cp; P.slot = null; P.dirty = true; return render();
-    }
     if (a === 'pr_step' && R) {
       const opts = byNum(R.questions[d.q].options), i = opts.findIndex(o => o.id === P.a[d.q]);
       setSlider(d.q, i < 0 ? Math.floor(opts.length / 2) : i + +d.d); return render();
