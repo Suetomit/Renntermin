@@ -200,7 +200,9 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
     const state = R.settled ? '<div class="note gold">Ausgewertet, die Punkte sind gutgeschrieben.</div>'
       : R.locked ? '<div class="note">Abgabeschluss vorbei, Tipps und 2X-Chip sind fest. Die Auswertung kommt nach dem Rennen.</div>'
       : `<div style="text-align:center;font-size:.85rem;margin:6px 0;">Abgabeschluss in <b id="prCd" data-t="${R.meta.lockAt}" style="color:var(--y);"></b><div style="font-size:.7rem;color:var(--m);">${esc(fmtDt(R.meta.lockAt))} Uhr</div></div>`;
-    const dots = `<div class="pr-dots"><button class="pr-dot chip ${P.tx ? 'on' : ''}" data-act="pr_go" data-i="chip" aria-label="2X-Chip">2X</button>${ids.map((q, i) => `<button class="pr-dot ${i === step ? 'cur' : ''} ${answered(R, q) ? 'done' : ''}" data-act="pr_go" data-i="${i}" aria-label="Frage ${i + 1}"></button>`).join('')}</div>`;
+    const dots = `<div class="pr-dots">${ids.map((q, i) => P.tx === q
+      ? `<button class="pr-dot chip on ${i === step ? 'cur' : ''}" data-act="pr_go" data-i="${i}" aria-label="Frage ${i + 1} mit 2X-Chip">2X</button>`
+      : `<button class="pr-dot ${i === step ? 'cur' : ''} ${answered(R, q) ? 'done' : ''}" data-act="pr_go" data-i="${i}" aria-label="Frage ${i + 1}"></button>`).join('')}</div>`;
     const others = R.picks ? `<details class="pn" style="margin-top:12px;"><summary>Tipps der Liga (${Object.keys(R.picks).length} Spieler)</summary>${Object.entries(R.picks).map(([n, pk]) => {
       const s = R.summary && R.summary.scores && R.summary.scores[n];
       return `<details class="pn" style="margin-top:6px;"><summary><b>${esc(n)}</b>${s ? ` · ${s.total} Pkt` : ''}${pk.twoXQuestionId ? ` · 2X auf ${esc(pk.twoXQuestionId.toUpperCase())}` : ''}</summary>${ids.map(q => `<div style="font-size:.78rem;margin-top:4px;"><b>${q.toUpperCase()}</b> ${esc(answerText(R.questions[q], pk.a[q]))}${s && s.byQ[q] ? ` <span style="color:var(--y);">(${s.byQ[q].pts})</span>` : ''}</div>`).join('')}</details>`;
@@ -304,7 +306,7 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
     const R = cur(), open = R && !R.locked && !R.settled;
     if (a === 'pr_view') { P.view = d.v; S.msg = ''; return render(); }
     if (a === 'pr_race') { P.rid = d.id; P.step = 0; P.slot = null; const r = cur(); if (r) load(r); return render(); }
-    if (a === 'pr_go' && R) { const ids = qids(R); if (d.i === 'chip') { const k = ids.indexOf(P.tx); if (k >= 0) P.step = k; } else P.step = +d.i; render(); return toCard(); }
+    if (a === 'pr_go' && R) { P.step = +d.i; render(); return toCard(); }
     if (a === 'pr_open') return openSheet(d.q || (R && qids(R)[Math.min(P.step, qids(R).length - 1)]));
     if (a === 'pr_prev') { P.step = Math.max(0, P.step - 1); render(); return toCard(); }
     if (a === 'pr_next' && R) { P.step = Math.min(qids(R).length - 1, P.step + 1); render(); return toCard(); }
