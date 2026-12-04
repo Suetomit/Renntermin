@@ -45,7 +45,7 @@ function init() {
   onValue(ref(db, 'driverRoster'), s => {
     const r = s.val(), list = r ? (Array.isArray(r) ? r : Object.values(r)) : [];
     const names = list.filter(d => d && d.human).map(d => d.human);
-  if (names.length) DRIVERS = names;
+    if (names.length) DRIVERS = names;
     render();
   });
   onValue(ref(db, 'press/questions'), s => { S.questions = s.val() || {}; render(); });
@@ -146,6 +146,23 @@ function init() {
     ehrgeiz: ['🏆', 'Ehrgeiz'], selbstbewusst: ['😏', 'Selbstbewusstsein'], angriff: ['⚔️', 'Angriffslust'], humor: ['😂', 'Humor'],
     teamgeist: ['🤝', 'Teamgeist'], selbstkritik: ['🪞', 'Selbstkritik'], analytisch: ['🧠', 'Analytik'], emotional: ['🔥', 'Leidenschaft'],
   };
+  const ARCHETYPE = {
+    ehrgeiz: 'Siegertyp', selbstbewusst: 'Alphatier', angriff: 'Angreifer', humor: 'Spaßvogel',
+    teamgeist: 'Teamplayer', selbstkritik: 'Perfektionist', analytisch: 'Stratege', emotional: 'Heißsporn',
+  };
+
+  // Label relativ zur Liga: zählt, wo jemand im Vergleich zu den anderen heraussticht (z-Score je Charakterzug)
+  function leagueLabel(p, all) {
+    const pool = all.filter(([, x]) => x && x.scores);
+    if (!p.scores || pool.length < 3) return p.label || '-';
+    const z = Object.keys(TRAITS).map(k => {
+      const v = pool.map(([, x]) => x.scores[k] || 0), m = v.reduce((a, b) => a + b, 0) / v.length;
+      const sd = Math.max(Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length), 0.05);
+      return [k, ((p.scores[k] || 0) - m) / sd];
+    }).sort((a, b) => b[1] - a[1]);
+    if (z[0][1] < 0.4) return 'Ausgeglichen';
+    return ARCHETYPE[z[0][0]] + (z[1][1] >= 0.8 ? ` & ${ARCHETYPE[z[1][0]]}` : '');
+  }
 
   function profileHtml() {
     const list = Object.entries(S.profiles);
@@ -153,7 +170,7 @@ function init() {
     return list.map(([name, p]) => {
       const sc = p.scores;
       return `<details class="pn" data-k="p${esc(name)}" ${openSet.has('p' + name) ? 'open' : ''}>
-        <summary style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>${esc(name)}</strong><span style="color:var(--y);font-size:0.8rem;font-weight:700;">${esc(p.label || '-')}</span></summary>
+        <summary style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>${esc(name)}</strong><span style="color:var(--y);font-size:0.8rem;font-weight:700;">${esc(leagueLabel(p, list))}</span></summary>
         ${p.steckbrief ? `<div style="font-size:0.78rem;font-style:italic;color:var(--m);margin:4px 0 6px;">„${esc(p.steckbrief)}“ - Lätti</div>` : ''}
         ${sc ? Object.entries(TRAITS).map(([k, [icon, label]]) => {
           const v = Math.round((sc[k] || 0) * 100);
