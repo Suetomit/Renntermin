@@ -17,6 +17,9 @@ const STAGE_FROM = [0, 2, 4, 7, 14];
 const stageOf = s => STAGE_FROM.filter(t => s >= t).length - 1;
 const payFor = (stage, slot) => (slot === 'am' ? 20 + 10 * stage : 10 + 5 * stage);
 
+// Quiz: 10 Sekunden pro Frage. Der Worker entscheidet, der Countdown hier ist nur Anzeige.
+const QUIZ_VER = 2, QZ_LIMIT = 10, QZ_LATE = 12500;
+
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const hourNow = () => parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: 'numeric', hourCycle: 'h23' }).format(new Date()), 10);
 const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5);
@@ -111,6 +114,8 @@ function init() {
   let DRIVERS = ['Timo', 'Pascale', 'Niklas', 'Tim', 'Marcel', 'Yannis', 'Eric', 'Philipp', 'Vivien', 'Cedric'];
   const S = { tab: 'garden', login: readLogin(), garden: {}, daily: null, pending: '', msg: '', info: '', defs: null, roster: [], cal: [], TR: {}, cardsTab: 'shop', album: { kind: 'driver', rarity: 'all', season: null } };
   const drafts = {};
+  let QZ = {};              // aufgedeckte Quizfragen dieser Sitzung { index: { q, opts, deadline, res } }, nur im Speicher
+  const qzSent = new Set(); // Timeout-Meldungen, die schon an den Worker gingen
   const casino = createCasino({ S, api: (r, p) => api(r, p), render: () => render(), esc, db, ref, onValue });
   const lotto = createLotto({ S, api: (r, p) => api(r, p), apiQuiet: (r, p) => apiQuiet(r, p), render: () => render(), esc });
   const predict = createPredict({ S, root, drafts, api: (r, p) => api(r, p), apiQuiet: (r, p) => apiQuiet(r, p), render: () => render(), esc });
@@ -137,9 +142,9 @@ function init() {
   watchDaily();
   // Tageswechsel bei offener Seite und Login-Wechsel im Presse-Modul bemerken
   setInterval(() => {
-    if (today() !== dailyDate) { S.msg = ''; S.info = ''; watchDaily(); render(); }
+    if (today() !== dailyDate) { S.msg = ''; S.info = ''; QZ = {}; qzSent.clear(); watchDaily(); render(); }
     const l = readLogin();
-    if (JSON.stringify(l) !== JSON.stringify(S.login)) { S.login = l; render(); }
+    if (JSON.stringify(l) !== JSON.stringify(S.login)) { S.login = l; QZ = {}; qzSent.clear(); render(); }
   }, 5000);
 
   // ---------- Worker-Aufruf ----------
@@ -179,9 +184,9 @@ function init() {
     const first = !t.am && !t.pm;
     const streak = g.streak || 0, nStreak = first ? nextStreak(g, date) : streak;
     const missed = g.lastDay ? dayDiff(date, g.lastDay) - 1 : 0;
-    const qz = g.quiz && g.quiz.date === date ? (g.quiz.r || {}) : {};
+    const qs = g.quiz && g.quiz.date === date && g.quiz.v === QUIZ_VER ? g.quiz : {};
     return { g, date, slot, t, first, streak, missed, wilted: missed > 0 && first, nStreak, stage: stageOf(streak),
-      gain: payFor(stageOf(nStreak), slot), done: !!t[slot], quiz: qz, points: g.points || 0 };
+      gain: payFor(stageOf(nStreak), slot), done: !!t[slot], quiz: qs.r || {}, quizS: qs.s || {}, points: g.points || 0 };
   }
 
   // ---------- Views ----------
@@ -219,21 +224,77 @@ function init() {
       <div style="font-size:0.72rem;color:var(--m);margin-top:8px;">Zweimal am Tag gießen bringt extra Punkte, und je länger die Serie, desto größer die Gurke. Jeder verpasste Tag halbiert die Serie. Bald kannst du die Punkte in Packs mit Sammelkarten stecken.</div>`;
   }
 
+  // ---------- Liga-Quiz: Fragen kommen erst beim Aufdecken vom Worker, pro Frage 10 Sekunden ----------
+  const quizCount = () => (S.daily && S.daily.quiz && S.daily.quiz.count) || 0;
+
   function quizHtml() {
     if (!S.login) return loginHtml();
-    const m = me(), qz = S.daily && S.daily.quiz, items = qz && qz.items ? Object.values(qz.items) : [];
-    if (!items.length) return loginHtml() + '<div style="color:var(--m);font-size:0.85rem;">Das Tagesquiz wird gerade vorbereitet ...</div>';
-    const answered = items.filter((_, i) => m.quiz['q' + i]).length, right = items.filter((_, i) => m.quiz['q' + i] && m.quiz['q' + i].ok).length;
-    const head = answered === items.length
-      ? `<div class="note gold">Heute ${right} von ${items.length} richtig${right === items.length ? ', Bonus kassiert! 🎉' : '.'} Morgen gibt es neue Fragen.</div>`
-      : `<div style="font-size:0.8rem;color:var(--m);margin-bottom:4px;">${items.length} Fragen am Tag: 5 Punkte pro richtiger Antwort, 5 Bonuspunkte bei ${items.length} von ${items.length}. Pro Frage zählt nur eine Antwort.</div>`;
-    return loginHtml() + head + items.map((it, i) => {
-      const r = m.quiz['q' + i];
-      return `<div class="slot-card" style="margin-top:8px;"><div style="font-weight:700;margin-bottom:6px;">${i + 1}. ${esc(it.q)}</div>` + (r
-        ? `<div class="note ${r.ok ? 'gold' : ''}" style="margin-bottom:0;">${r.ok ? '✅ Richtig: ' : `❌ Du hattest „${esc(r.p)}“. Richtig ist: `}<b>${esc(r.right)}</b></div>`
-        : (it.opts || []).map((o, k) => `<button class="btn ghost" style="margin-top:6px;text-align:left;" ${S.pending ? 'disabled' : ''} data-act="answer" data-i="${i}" data-o="${k}">${esc(o)}</button>`).join('')) + '</div>';
+    const qd = S.daily && S.daily.quiz;
+    if (!qd) return loginHtml() + '<div style="color:var(--m);font-size:0.85rem;">Das Tagesquiz wird gerade vorbereitet ...</div>';
+    const n = qd.count || 0;
+    if (!n) return loginHtml() + '<div class="note">Heute gibt es keine Quizfragen: Es fehlt noch Material aus der Liga (Rennergebnisse, Interviews, Rivalitäten). Morgen wieder reinschauen.</div>';
+    const m = me(), now = Date.now(), idx = Array.from({ length: n }, (_, i) => i);
+    // Ergebnis je Frage: gespeicherter Stand (nur ok/to) plus Sitzungsstand (mit richtiger Antwort, geht beim Neuladen verloren)
+    const res = i => { const a = m.quiz['q' + i], b = QZ[i] && QZ[i].res; return a || b ? { ...(a || {}), ...(b || {}) } : null; };
+    const lateStart = i => { const s = m.quizS['q' + i]; return !!s && now > s + QZ_LATE; };
+    const over = i => !!res(i) || lateStart(i) || !!(QZ[i] && QZ[i].opts && QZ[i].deadline <= now);
+    const right = idx.filter(i => res(i) && res(i).ok).length;
+    const head = idx.every(over)
+      ? `<div class="note gold">Heute ${right} von ${n} richtig${n > 1 && right === n ? ', Bonus kassiert! 🎉' : '.'} Morgen gibt es neue Fragen.</div>`
+      : `<div style="font-size:0.8rem;color:var(--m);margin-bottom:4px;">${n} Frage${n === 1 ? '' : 'n'} aus unserer Liga (Rennen, Presse, Rivalitäten). Sobald du eine Frage aufdeckst, hast du ${QZ_LIMIT} Sekunden, auch nach einem Neuladen läuft die Zeit weiter. 5 Punkte pro richtiger Antwort${n > 1 ? `, 5 Bonuspunkte bei ${n} von ${n}` : ''}.</div>`;
+    return loginHtml() + head + idx.map(i => {
+      const r = res(i), mem = QZ[i], run = !!(mem && mem.opts && !mem.res && mem.deadline > now);
+      const to = !!r && (r.to || r.timeout) || (!r && over(i));
+      let body;
+      if (r && !to) {
+        body = `<div class="note ${r.ok ? 'gold' : ''}" style="margin-bottom:0;">${r.ok ? '✅ Richtig' + (r.right ? ': <b>' + esc(r.right) + '</b>' : '') : '❌ Leider falsch.' + (r.right ? ' Richtig ist: <b>' + esc(r.right) + '</b>' : '')}</div>`;
+      } else if (to) {
+        body = '<div class="note" style="margin-bottom:0;">⏱️ Zeit abgelaufen, die Frage zählt als falsch.</div>';
+      } else if (run) {
+        body = `<div style="font-weight:700;margin-bottom:8px;">${esc(mem.q)}</div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <div style="flex:1;height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;"><div id="qzBar" style="width:${Math.max(0, (mem.deadline - now) / (QZ_LIMIT * 10))}%;height:100%;background:var(--y);"></div></div>
+            <b id="qzCd" data-d="${mem.deadline}" style="color:var(--y);min-width:48px;text-align:right;">${Math.max(0, Math.ceil((mem.deadline - now) / 1000))} Sek</b></div>`
+          + mem.opts.map((o, k) => `<button class="btn ghost" style="margin-top:6px;text-align:left;" ${S.pending ? 'disabled' : ''} data-act="answer" data-i="${i}" data-o="${k}">${esc(o)}</button>`).join('');
+      } else {
+        const prevOk = i === 0 || over(i - 1), started = !!m.quizS['q' + i];
+        body = prevOk
+          ? `<button class="btn ghost" style="margin-top:0;" ${S.pending ? 'disabled' : ''} data-act="qstart" data-i="${i}">${started ? 'Weiter mit dieser Frage (Timer läuft schon)' : `Frage ${i + 1} aufdecken (${QZ_LIMIT} Sekunden)`}</button>`
+          : '<div style="color:var(--m);font-size:0.8rem;">Erst die vorherige Frage beantworten.</div>';
+      }
+      return `<div class="slot-card" style="margin-top:8px;"><div style="font-weight:800;font-size:0.72rem;color:var(--m);margin-bottom:6px;">FRAGE ${i + 1} VON ${n}</div>${body}</div>`;
     }).join('');
   }
+
+  // Abgelaufene Fragen beim Worker als "falsch" eintragen (der Worker prüft die Zeit selbst, das hier hält nur den Stand sauber)
+  function qzSweep() {
+    if (!S.login || S.pending) return;
+    const n = quizCount(); if (!n) return;
+    const m = me(), now = Date.now();
+    for (let i = 0; i < n; i++) {
+      const mem = QZ[i], s = m.quizS['q' + i];
+      if (m.quiz['q' + i] || (mem && mem.res) || qzSent.has(i)) continue;
+      const late = (mem && mem.opts && mem.deadline + 500 < now) || (!mem && s && now > s + QZ_LATE);
+      if (!late) continue;
+      qzSent.add(i);
+      api('quiz', { action: 'answer', index: i, answer: '', timeout: true }).then(j => {
+        if (j) { QZ[i] = { ...(QZ[i] || {}), res: { timeout: true } }; S.info = '⏱️ Zeit abgelaufen, die Frage zählt als falsch.'; render(); }
+      });
+      return;
+    }
+  }
+  // Countdown ohne Neuzeichnen, bei Ablauf einmal neu zeichnen
+  setInterval(() => {
+    if (S.tab !== 'quiz' || !S.login) return;
+    const el = document.getElementById('qzCd');
+    if (el) {
+      const left = +el.dataset.d - Date.now();
+      el.textContent = Math.max(0, Math.ceil(left / 1000)) + ' Sek';
+      const bar = document.getElementById('qzBar'); if (bar) bar.style.width = Math.max(0, left / (QZ_LIMIT * 10)) + '%';
+      if (left <= 0) render();
+    }
+    qzSweep();
+  }, 250);
 
   function gossipHtml() {
     const g = S.daily && S.daily.gossip;
@@ -264,7 +325,7 @@ function init() {
     const m = S.login ? me() : null;
     const dot = {
       garden: m && !m.done,
-      quiz: m && !!(S.daily && S.daily.quiz) && Object.keys(m.quiz).length < Object.values(S.daily.quiz.items || {}).length,
+      quiz: m && quizCount() > 0 && Object.keys(m.quiz).length < quizCount(),
       gossip: !!(S.daily && S.daily.gossip) && seenGossip() !== dailyDate && S.tab !== 'gossip',
       cards: m && m.points >= (defsOk() ? Math.min(...Object.values(S.defs.config.packs).map(x => x.price)) : 100) && S.tab !== 'cards',
     };
@@ -274,7 +335,7 @@ function init() {
       <div class="tabs" style="margin-bottom:12px;flex-wrap:nowrap;overflow-x:auto;">${tabs.map(([k, l]) =>
         `<button class="tab-btn ${S.tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${l}${dot[k] ? ' <span style="color:#e10600;" aria-label="neu">●</span>' : ''}</button>`).join('')}</div>
       ${S.msg ? `<div style="color:#ff5555;font-size:0.8rem;margin-bottom:8px;">${esc(S.msg)}</div>` : ''}${S.info ? `<div style="color:#27f4d2;font-size:0.8rem;margin-bottom:8px;">${esc(S.info)}</div>` : ''}${body}`;
-    if (S.tab === 'quiz' && S.login && dailyLoaded && !(S.daily && S.daily.quiz) && quizInit !== dailyDate && !S.pending) { quizInit = dailyDate; setTimeout(() => api('quiz', {}), 0); }
+    if (S.tab === 'quiz' && S.login && dailyLoaded && !(S.daily && S.daily.quiz) && quizInit !== dailyDate && !S.pending) { quizInit = dailyDate; setTimeout(() => api('quiz', { action: 'prepare' }), 0); }
     if (S.tab === 'cards' && S.login && defsLoaded && defsInit !== dailyDate && !S.pending) { defsInit = dailyDate; setTimeout(() => api('buy', { prepare: true }), 0); }
     if (focus) {
       const el = document.getElementById(focus.id);
@@ -417,11 +478,11 @@ function init() {
     if (a === 'detail') return openDetail(data.key);
     if (a === 'lastpack') { const l = S.login && S.garden[S.login.name] && S.garden[S.login.name].last; if (l) openReveal(Object.values(l.keys), l.isNew && Object.values(l.isNew), true); return; }
     if (a === 'tab') { S.tab = data.tab; S.msg = ''; S.info = ''; return render(); }
-    if (a === 'logout') { S.login = null; localStorage.removeItem('pressLogin'); return render(); }
+    if (a === 'logout') { S.login = null; QZ = {}; qzSent.clear(); localStorage.removeItem('pressLogin'); return render(); }
     if (a === 'login') {
       const name = document.getElementById('gardenName')?.value, pin = (document.getElementById('gardenPin')?.value || '').trim();
       if (!name || !pin) { S.msg = 'Bitte Namen und PIN angeben.'; return render(); }
-      S.login = { name, pin }; localStorage.setItem('pressLogin', JSON.stringify(S.login)); drafts.gardenPin = '';
+      S.login = { name, pin }; QZ = {}; qzSent.clear(); localStorage.setItem('pressLogin', JSON.stringify(S.login)); drafts.gardenPin = '';
       return render();
     }
     if (a.startsWith('cs_')) return S.login ? casino.act(a, data) : undefined;
@@ -437,11 +498,26 @@ function init() {
     } else if (a === 'melt') {
       const j = await api('melt', { key: data.key, all: data.all === '1' });
       if (j) { closeOv(); S.info = `+${j.gain} Gurkenpunkte durch Einschmelzen`; render(); }
+    } else if (a === 'qstart') {
+      // Frage aufdecken: der Worker speichert die Startzeit und liefert erst jetzt Text und Antworten
+      const i = +data.i;
+      const j = await api('quiz', { action: 'start', index: i });
+      if (j) {
+        if (j.expired) { QZ[i] = { res: { timeout: true } }; S.info = '⏱️ Die Zeit für diese Frage ist schon abgelaufen, sie zählt als falsch.'; }
+        else QZ[i] = { q: j.q, opts: j.opts, deadline: Date.now() + j.limit * 1000 - (j.now - j.startTs) };
+        render();
+      }
     } else if (a === 'answer') {
-      const it = S.daily && S.daily.quiz && Object.values(S.daily.quiz.items || {})[+data.i];
-      if (!it || !it.opts) return;
-      const j = await api('quiz', { index: +data.i, answer: it.opts[+data.o] });
-      if (j) { S.info = j.correct ? `Richtig! +${j.gain} Gurkenpunkte${j.bonus ? ' (inklusive Bonus)' : ''}` : 'Leider falsch.'; render(); }
+      const i = +data.i, mem = QZ[i];
+      if (!mem || !mem.opts || mem.res) return;
+      const pick = mem.opts[+data.o];
+      if (pick === undefined) return;
+      const j = await api('quiz', { action: 'answer', index: i, answer: pick });
+      if (j) {
+        QZ[i] = { ...mem, res: j.timeout ? { timeout: true } : { ok: j.correct, right: j.right } };
+        S.info = j.timeout ? '⏱️ Zu spät, die Frage zählt als falsch.' : j.correct ? `Richtig! +${j.gain} Gurkenpunkte${j.bonus ? ' (inklusive Bonus)' : ''}` : 'Leider falsch.';
+        render();
+      }
     }
     // Bei falschem PIN abmelden, damit nicht mit falschen Daten weitergemacht wird
     if (/PIN falsch/.test(S.msg)) { S.login = null; localStorage.removeItem('pressLogin'); render(); }
