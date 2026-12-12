@@ -1,5 +1,6 @@
 // Gurkensöhne Cup - Gurken-Lotto Oberfläche (Tab im Gurkengarten). Rechnet nichts selbst, alles kommt vom Worker.
 // Ziehung Mittwoch und Sonntag, gemeinsamer Jackpot. Gekauft wird für die nächsten zwei Ziehungen (Auswahl: Mi, So oder Beide).
+// Regeln (3 aus 10, Superzahl 1-5) kommen komplett aus status.cfg, hier ist nichts fest verdrahtet.
 const pad = n => String(n).padStart(2, '0');
 const fmtCd = ms => {
   if (ms <= 0) return '0 Sek';
@@ -20,7 +21,11 @@ export function createLotto({ S, api, apiQuiet, render, esc }) {
     L.fetching = true; L.last = Date.now();
     const j = await apiQuiet('lotto', { action: 'status' });
     L.fetching = false;
-    if (j) { L.data = j; L.skew = j.now - Date.now(); render(); }
+    if (j) {
+      L.data = j; L.skew = j.now - Date.now();
+      L.picks = L.picks.filter(n => n >= 1 && n <= j.cfg.pool); // Auswahl aus alter Regelversion verwerfen
+      render();
+    }
   }
 
   // Countdown tickt ohne Neuzeichnen; läuft er ab, wird der Status neu geholt (löst bei Bedarf die Ziehung aus)
@@ -64,8 +69,9 @@ export function createLotto({ S, api, apiQuiet, render, esc }) {
     const players = Object.entries(D.counts).filter(([, n]) => n > 0).map(([n, k]) => `${esc(n)} (${k})`).join(', ');
     const myTickets = rs.map(x => `<div style="font-size:.78rem;color:var(--m);margin:8px 0 3px;">${esc(fmtShortDay(x.id))} (${x.mine.length}/${c.maxTickets})${x.open ? '' : ', geschlossen'}</div>`
       + (x.mine.length ? x.mine.map(t => `<div style="font-size:.85rem;margin-bottom:3px;">${t.n.map(n => chip(n, false)).join('')} <span style="color:#27f4d2;font-weight:800;">+ 🥒 ${t.s}</span></div>`).join('') : '<div style="color:var(--m);font-size:.8rem;">Noch kein Schein.</div>')).join('');
+    const refund = D.refund ? `<div class="note gold" style="margin-bottom:10px;">Die Lotto-Regeln wurden geändert (jetzt ${c.picks} aus ${c.pool}). ${D.refund.n} alte${D.refund.n === 1 ? 'r Schein wurde' : ' Scheine wurden'} erstattet: +${D.refund.amount} Punkte.</div>` : '';
 
-    return `<div class="slot-card" style="margin-top:0;text-align:center;">
+    return `${refund}<div class="slot-card" style="margin-top:0;text-align:center;">
         <div style="font-size:.75rem;color:var(--m);">Jackpot für ${esc(fmtDay(r.id))}</div>
         <div style="font:800 2.4rem var(--hd);color:var(--y);">🥒 ${D.jackpot}</div>
         <div style="font-size:.78rem;color:var(--m);">${D.tickets} Schein${D.tickets === 1 ? '' : 'e'} im Topf${players ? ': ' + players : ''}</div>
@@ -89,8 +95,8 @@ export function createLotto({ S, api, apiQuiet, render, esc }) {
       ${myTickets}
       <div style="color:var(--m);font-size:.75rem;margin-top:6px;">Die Tipps der anderen sind bis zur Ziehung geheim, sichtbar ist nur die Anzahl.</div>
       <details class="pn" style="margin-top:12px;"><summary>Gewinnstufen</summary><div style="font-size:.8rem;line-height:1.6;margin-top:6px;">
-        2 Richtige: Einsatz zurück (${c.prizes.T2})<br>2 Richtige + Superzahl: ${c.prizes.T2S}<br>${c.jackpotTiers.includes('T3') ? '3 Richtige: Jackpot (geteilt)' : `3 Richtige: ${c.prizes.T3}`}<br>3 Richtige + Superzahl: <b>Jackpot</b>, bei mehreren Gewinnern geteilt<br>
-        Nach einem Jackpot-Treffer startet der Topf wieder bei ${c.startPot}. Jeder Schein füttert den Topf mit 17 von ${c.price} Punkten.</div></details>
+        2 Richtige: ${c.prizes.T2} Punkte<br>2 Richtige + Superzahl: ${c.prizes.T2S} Punkte<br>${c.jackpotTiers.includes('T3') ? '3 Richtige: Jackpot (geteilt)' : `3 Richtige: ${c.prizes.T3} Punkte`}<br>3 Richtige + Superzahl: <b>Jackpot</b>, bei mehreren Gewinnern geteilt<br>
+        Nach einem Jackpot-Treffer startet der Topf wieder bei ${c.startPot}. Jeder Schein füttert den Topf mit ${c.potPerTicket || 17} von ${c.price} Punkten.</div></details>
       <div style="font-weight:700;margin:16px 0 6px;">📜 Letzte Ziehungen</div>
       ${hist || '<div style="color:var(--m);font-size:.85rem;">Noch keine Ziehung.</div>'}
       <div style="font-size:.68rem;color:var(--m2);margin-top:8px;">Nur zum Spaß mit Gurkenpunkten. Gezogen wird serverseitig.</div>`;
