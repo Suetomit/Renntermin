@@ -1,0 +1,22 @@
+name: Umbau anwenden (einmalig)
+# Manuell starten: GitHub -> Actions -> "Umbau anwenden (einmalig)" -> Run workflow
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  umbau:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Neue Ordner und Dateien anlegen
+        run: node patcher/apply-restructure.mjs .
+      - name: Alles committen
+        run: |
+          git config user.name "umbau-bot"
+          git config user.email "umbau-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "Keine Änderungen." || git commit -m "Umbau: worker/, telemetry/, firebase/ (automatisch angelegt)"
+          git push
