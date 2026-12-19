@@ -1,0 +1,25 @@
+# Deployt den Cloudflare-Worker automatisch, sobald sich etwas im Ordner worker/ ändert.
+# Damit ist der Code auf GitHub die EINZIGE Quelle: Datei auf GitHub ändern -> speichern -> Worker aktualisiert sich selbst.
+# Einmalige Einrichtung: siehe worker/README-WORKER.md (2 GitHub-Secrets anlegen).
+name: Worker deployen
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/worker-deploy.yml'
+  workflow_dispatch: {}   # zusätzlich per Knopf im Reiter "Actions" startbar
+concurrency:
+  group: worker-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Worker zu Cloudflare hochladen
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
