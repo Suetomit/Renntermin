@@ -13,7 +13,7 @@
 
   // Bitte auf den Wert aus dem Dashboard setzen: laetti-press -> Settings -> Runtime -> Compatibility date.
   // (Vorher dort nachsehen und exakt übernehmen, damit sich am Verhalten des Workers nichts ändert.)
-  "compatibility_date": "2025-01-01",
+  "compatibility_date": "2026-10-26",
 
   // Logs im Dashboard bleiben eingeschaltet (so ist es bisher eingestellt)
   "observability": { "enabled": true },
