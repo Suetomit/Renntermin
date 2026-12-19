@@ -19,7 +19,7 @@
   "observability": { "enabled": true },
 
   // Cron: Mittwochs und sonntags um 17:05, 18:05 und 19:05 UTC. Daran hängt die automatische Lotto-Ziehung um 19:00 Uhr deutscher Zeit.
-  "triggers": { "crons": ["5 17,18,19 * * 3,0"] },
+    "triggers": { "crons": ["5 17,18,19 * * WED,SUN"] },
 
   // Normale Variablen (keine Geheimnisse)
   "vars": {
