@@ -1,0 +1,11 @@
+# Geheimnisse - niemals ins Git!
+serviceAccountKey.json
+**/serviceAccountKey.json
+.env
+.dev.vars
+
+# Werkzeug-Ordner
+node_modules/
+.wrangler/
+__pycache__/
+*.bak

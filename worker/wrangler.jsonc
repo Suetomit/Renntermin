@@ -1,0 +1,28 @@
+// =====================================================================================
+// wrangler.jsonc - Einstellungen des Cloudflare-Workers "laetti-press"
+// =====================================================================================
+// Diese Datei ersetzt das Klicken im Cloudflare-Dashboard: Was hier steht, gilt nach jedem Deploy.
+// Der Name MUSS "laetti-press" bleiben, sonst ändert sich die Adresse
+// https://laetti-press.der-alles-schecker.workers.dev (die Website ruft genau diese Adresse auf).
+//
+// NICHT hier, sondern weiterhin als Secrets im Cloudflare-Dashboard (Settings -> Variables and Secrets):
+//   DRIVER_PINS, GEMINI_API_KEY, CASINO_KEY   (und später ggf. FIREBASE_SERVICE_ACCOUNT)
+{
+  "name": "laetti-press",
+  "main": "src/index.js",
+
+  // Bitte auf den Wert aus dem Dashboard setzen: laetti-press -> Settings -> Runtime -> Compatibility date.
+  // (Vorher dort nachsehen und exakt übernehmen, damit sich am Verhalten des Workers nichts ändert.)
+  "compatibility_date": "2025-01-01",
+
+  // Logs im Dashboard bleiben eingeschaltet (so ist es bisher eingestellt)
+  "observability": { "enabled": true },
+
+  // Cron: Mittwochs und sonntags um 17:05, 18:05 und 19:05 UTC. Daran hängt die automatische Lotto-Ziehung um 19:00 Uhr deutscher Zeit.
+  "triggers": { "crons": ["5 17,18,19 * * 3,0"] },
+
+  // Normale Variablen (keine Geheimnisse)
+  "vars": {
+    "FIREBASE_DB_URL": "https://gurkensohne-cup-default-rtdb.europe-west1.firebasedatabase.app"
+  }
+}
