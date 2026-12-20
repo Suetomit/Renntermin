@@ -69,7 +69,7 @@ function init() {
       if (!r.ok) throw new Error(j.error || `Fehler ${r.status}`);
       return j;
     } catch (e) {
-      S.msg = e.message === 'Failed to fetch' ? 'Worker nicht erreichbar - ist die WORKER_URL in press-module.js gesetzt?' : e.message;
+      S.msg = e.message === 'Failed to fetch' ? 'Worker nicht erreichbar - ist die WORKER_URL in js/config.js gesetzt?' : e.message;
       return null;
     } finally { S.pending = ''; render(); }
   }
