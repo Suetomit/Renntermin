@@ -9,3 +9,6 @@ node_modules/
 .wrangler/
 __pycache__/
 *.bak
+
+# Wird beim Lauf des Rivalry-Bots automatisch aus rivalry.js kopiert
+bots/rivalry.mjs
