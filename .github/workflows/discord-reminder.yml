@@ -3,7 +3,8 @@ name: Discord Eintrage-Erinnerung
 on:
   schedule:
     # Täglich um 12:00 UTC (~19-20 Uhr deutsche Zeit, je nach Sommer-/Winterzeit).
-    # Bewusst KEINE volle Stunde (z.B. 18:00) - zu diesen Zeitpunkten feuern weltweit
+    # Hinweis: aktuell steht hier die volle Stunde 12:00. Bei großen Verspätungen besser eine krumme Minute wählen (z.B. '07 12 * * *').
+    # Hintergrund: zu vollen Stunden feuern weltweit
     # extrem viele geplante GitHub-Actions-Jobs gleichzeitig, was laut GitHub zu
     # Verzögerungen von teils mehreren Stunden führen kann. Eine "krumme" Minute
     # reduziert dieses Risiko deutlich (Garantie gibt's bei schedule-Jobs aber nie).
@@ -30,4 +31,4 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_ANNOUNCE_CHANNEL_ID: ${{ secrets.DISCORD_ANNOUNCE_CHANNEL_ID }}
           # Optional: WEBSITE_URL: ${{ secrets.WEBSITE_URL }}
-        run: node discord-reminder-bot.js
+        run: node bots/discord-reminder-bot.mjs

@@ -26,4 +26,4 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_ANNOUNCE_CHANNEL_ID: ${{ secrets.DISCORD_ANNOUNCE_CHANNEL_ID }}
           WEBSITE_URL: ${{ secrets.WEBSITE_URL }}
-        run: node press-bot.js
+        run: node bots/press-bot.mjs

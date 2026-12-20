@@ -28,4 +28,6 @@ jobs:
           DISCORD_ANNOUNCE_CHANNEL_ID: ${{ secrets.DISCORD_ANNOUNCE_CHANNEL_ID }}
           DISCORD_VOICE_CHANNEL_ID: ${{ secrets.DISCORD_VOICE_CHANNEL_ID }}
           PING_EVERYONE: 'true'
-        run: node discord-event-bot.js
+          # Falls Discord-Events 1 bis 2 Stunden zu früh/spät erscheinen: nächste Zeile aktivieren (# entfernen).
+          # TZ: Europe/Berlin
+        run: node bots/discord-event-bot.mjs
