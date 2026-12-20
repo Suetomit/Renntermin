@@ -36,7 +36,7 @@ Presse mit Lätti, Gurkengarten (Karten, Quiz, Casino, Lotto, Predict) und Disco
 
 | # | System | Wo liegt es? | Was macht es? |
 |---|---|---|---|
-| 1 | **Webseite** | GitHub Pages (Hauptordner dieses Repos) | Zeigt alles an. Lesen geht direkt aus Firebase, Schreiben von Punkten/Karten/Lotto nur über den Worker. |
+| 1 | **Webseite** | GitHub Pages (`index.html`, `admin.html`, `css/`, `js/`) | Zeigt alles an. Lesen geht direkt aus Firebase, Schreiben von Punkten/Karten/Lotto nur über den Worker. |
 | 2 | **Firebase** | Google (Realtime Database `gurkensohne-cup`) | Speichert alle Daten. Welche Pfade es gibt und wer sie benutzt: [firebase/DATENPFADE.md](firebase/DATENPFADE.md) |
 | 3 | **Worker** | Cloudflare, Code in `worker/` | Das Backend. Prüft Fahrer + PIN und verwaltet Gurkenpunkte, Karten, Quiz, Casino, Lotto, Predict und Lätti. |
 | 4 | **Telemetrie-Skript** | Dein PC, Code in `telemetry/` | Liest die UDP-Daten aus dem Spiel und schickt Live-Timing und Archiv nach Firebase. |
@@ -47,10 +47,15 @@ Wichtig: Die Bots und das Telemetrie-Skript sprechen **direkt mit Firebase**. Nu
 ## Was liegt wo?
 
 ```
-index.html, admin.html          Die Seiten (HTML, Design und Logik)
-garden-module.js ...            Module der Seite (Gurkengarten, Presse, Casino, Lotto, Predict, Racenet-Import)
-rivalry.js                      Rivalitäten-Rechenregeln (Seite, Admin und Rivalry-Bot nutzen sie)
-*.png, *.avif, *.gif, *.jpg     Bilder
+index.html, admin.html          Die Seiten (nur Gerüst: Aufbau der Seite)
+css/                            Design (site.css = Hauptseite, admin.css = Admin)
+js/config.js                    Firebase-Zugang und Worker-Adresse (einzige Stelle)
+js/shared/                      Gemeinsame Stammdaten (Teamfarben, Kalender, Punkte) und Rivalitäten-Regeln
+js/site/main.js                 Logik der Hauptseite
+js/admin/                       Logik des Admin-Bereichs (main.js, Racenet-Import, Predict-Admin)
+js/garden/                      Gurkengarten (Garten, Quiz, Karten, Casino, Lotto, Predict)
+js/press/                       Lätti / Presse
+*.png, *.avif, *.gif, *.jpg     Bilder (liegen im Hauptordner)
 worker/                         Cloudflare-Worker (siehe worker/README-WORKER.md)
 bots/                           Discord-/Presse-/Rivalitäten-Bots, gemeinsame Hilfen in bots/lib/
 telemetry/                      Lokales Telemetrie-Skript (siehe telemetry/README-TELEMETRIE.md)

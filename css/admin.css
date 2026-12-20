@@ -1,0 +1,29 @@
+/* css/admin.css - Design des Admin-Bereichs (admin.html) */
+:root{--bg:#0e1a14;--card:#16271e;--line:#25392d;--tx:#eef2e6;--mu:#93a698;--gold:#ffd23f;--ok:#5ee08a;--bad:#ff7b6b;--hd:Bahnschrift,"Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--tx);background:var(--bg);padding:env(safe-area-inset-top) 0 40px}
+#app{max-width:760px;margin:0 auto;padding:0 16px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font:800 1.2rem var(--hd)}
+.top a,.lnk{color:var(--gold);font:600 .85rem system-ui;background:none;border:0;cursor:pointer;margin-left:12px;text-decoration:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font:800 1.15rem var(--hd);margin-bottom:10px}
+.sub{color:var(--mu);font-size:.85rem}
+input,select{background:var(--bg);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:9px;font-size:.95rem;width:100%}
+input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.85)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--gold)}
+.btn{display:block;width:100%;background:var(--gold);color:#1a1400;border:0;border-radius:10px;padding:12px;font:700 .95rem system-ui;cursor:pointer;margin-top:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:none;color:var(--gold);border:1px solid var(--gold)}
+.btn.red{background:#e10600;color:#fff}
+.seg{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.seg button,.pick button,.mini{background:var(--card);border:1px solid var(--line);color:var(--mu);border-radius:10px;padding:8px 12px;font:600 .85rem system-ui;cursor:pointer;white-space:nowrap}
+.seg button.on,.pick button.on,.mini.on{background:var(--gold);color:#1a1400;border-color:var(--gold)}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-of-type{border:0}
+.grow{flex:1;min-width:0}
+.rr{display:grid;grid-template-columns:1fr 78px 96px 34px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.del{color:var(--bad);background:none;border:0;cursor:pointer;font-size:.85rem}
+.msg{margin-top:8px;font-size:.9rem;color:var(--gold);min-height:1.3em}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}

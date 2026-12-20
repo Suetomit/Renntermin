@@ -10,16 +10,19 @@ Cloudflare bekommt den Worker automatisch von GitHub.
 
 | Ich will ... | Datei |
 |---|---|
-| Design oder Texte der Hauptseite | `index.html` (oben im Block `<style>` das Design, darunter die Logik) |
-| Den Admin-Bereich | `admin.html` |
-| Gurkengarten (Garten, Quiz, Karten) | `garden-module.js` |
-| Casino / Lotto / Predict (Oberfläche) | `casino-ui.mjs`, `lotto-ui.mjs`, `predict-ui.mjs` |
-| Presse / Lätti (Oberfläche) | `press-module.js` |
+| Design der Hauptseite (Farben, Abstände) | `css/site.css` (ganz oben die Farben als Variablen) |
+| Aufbau/Texte der Hauptseite, Logik (Wertung, Termin, Live ...) | `index.html` (Gerüst) und `js/site/main.js` (Logik, mit Abschnittsüberschriften) |
+| Den Admin-Bereich | `admin.html`, `css/admin.css`, `js/admin/main.js` |
+| Gurkengarten (Garten, Quiz, Karten) | `js/garden/garden-module.js` |
+| Casino / Lotto / Predict (Oberfläche) | `js/garden/casino-ui.mjs`, `lotto-ui.mjs`, `predict-ui.mjs` |
+| Presse / Lätti (Oberfläche) | `js/press/press-module.js` |
+| Worker-Adresse oder Firebase-Zugang der Seite | `js/config.js` (einzige Stelle) |
+| Teamfarben, Rennkalender, Punktetabelle, Helm-Bilder | `js/shared/constants.js` |
 | Spielregeln, Preise, Limits, Lätti-Persönlichkeit | `worker/src/config.js`, `worker/src/routes/…`, `worker/src/cards/…` |
 | Discord-Erinnerungen, Quorum-Regel | `bots/discord-reminder-bot.mjs` |
 | Discord-Termin-Ankündigung | `bots/discord-event-bot.mjs` |
 | Lätti-Interviewfragen | `bots/press-bot.mjs` |
-| Rivalitäten | `bots/rivalry-bot.mjs` und `rivalry.js` |
+| Rivalitäten | `bots/rivalry-bot.mjs` und `js/shared/rivalry.js` |
 | Discord-IDs der Fahrer | `bots/lib/config.mjs` |
 | Zeitpläne der Bots | `.github/workflows/*.yml` (Zeile `cron:`) |
 | Port, Firebase-Adresse des Telemetrie-Skripts | `telemetry/config.py` |
@@ -28,12 +31,12 @@ Cloudflare bekommt den Worker automatisch von GitHub.
 ## Änderung hochladen
 
 **Eine Datei ändern (am einfachsten):** Datei auf GitHub öffnen → Stift-Symbol → ändern → *Commit changes*.
-**Eine ganze Datei ersetzen:** *Add file → Upload files*, die Datei mit **gleichem Namen** hochladen (ersetzt die alte).
+**Eine ganze Datei ersetzen:** *Add file → Upload files*, die Datei mit **gleichem Namen** hochladen. Bei Dateien in Unterordnern (z. B. `js/site/main.js`) zuerst im Repo den Ordner öffnen und dort hochladen, sonst landet sie im Hauptordner.
 Ordner kann GitHub im Browser nicht hochladen, nur einzelne Dateien.
 
 | Was geändert | Wann gilt es? |
 |---|---|
-| Webseite (`index.html`, `*.js`, Bilder) | nach ca. 1 Minute (GitHub Pages), Seite mit `Strg+F5` neu laden |
+| Webseite (`index.html`, `css/`, `js/`, Bilder) | nach ca. 1 Minute (GitHub Pages), Seite mit `Strg+F5` neu laden |
 | `worker/…` | automatisch nach ca. 1 Minute. Prüfen: Reiter *Actions → Worker deployen* muss grün sein |
 | `bots/…` | beim nächsten geplanten Lauf. Sofort testen: *Actions →* Bot wählen → *Run workflow* |
 | `telemetry/…` | Dateien lokal auf dem PC ersetzen |
@@ -72,4 +75,3 @@ Ordner kann GitHub im Browser nicht hochladen, nur einzelne Dateien.
 
 - Die Firebase-Datenbank-Regeln sind noch komplett offen (jeder kann lesen und schreiben). Das Sperren ist ein eigener Schritt,
   weil dann Worker (Secret `FIREBASE_SERVICE_ACCOUNT`), Bots und Seite angepasst werden müssen.
-- Die Seite (`index.html`, `admin.html`, Module) hat die Firebase-Zugangsdaten und die Worker-Adresse noch mehrfach im Code.
