@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-save firebase-admin@12
-      - run: cp rivalry.js bots/rivalry.mjs
+      - run: cp js/shared/rivalry.js bots/rivalry.mjs
       - run: node bots/rivalry-bot.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
