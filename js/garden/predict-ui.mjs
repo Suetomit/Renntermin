@@ -6,6 +6,7 @@ const fmtCd = ms => { if (ms <= 0) return '0 Sek'; const s = Math.floor(ms / 100
 const fmtDt = ts => new Date(ts).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 import { TC } from '../shared/constants.js';
+import { img } from '../shared/assets.js';
 const HC = { mercedes: '#27f4d2', ferrari: '#e8002d', mclaren: '#ff8000', redbull: '#3671c6', racingbulls: '#6692ff', alpine: '#ff87bc', williams: '#64c4ff', astonmartin: '#358c75', haas: '#b6babd', kicksauber: '#52e252' };
 const HELM_KEYS = [['mercedes', 'mercedes'], ['ferrari', 'ferrari'], ['mclaren', 'mclaren'], ['red bull', 'redbull'], ['racing bulls', 'racingbulls'], ['visa', 'racingbulls'], ['alpine', 'alpine'], ['williams', 'williams'], ['aston', 'astonmartin'], ['haas', 'haas'], ['audi', 'kicksauber'], ['sauber', 'kicksauber']];
 const DESC = { q1: 'Punkte gibt es, wenn dein Tipp in den Top 3 landet. Triffst du die exakte Position, zählen sie doppelt.' };
@@ -137,7 +138,7 @@ export function createPredict({ S, root, drafts, api, apiQuiet, render, esc }) {
     const hit = ai.find(d => norm(d.name).split(/\s+/).pop() === n) || ai.find(d => norm(d.name) === n) || ai.find(d => norm(d.name).includes(n));
     return { photo: (hit && hit.photo) || '', color: (hit && TC[hit.team]) || '#3a4a40', full: (hit && hit.name) || '', team: (hit && hit.team) || '' };
   }
-  const imgTag = photo => `<img src="${esc(photo)}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">`;
+  const imgTag = photo => `<img src="${esc(img(photo))}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">`;
   const ini = label => esc(String(label).slice(0, 3).toUpperCase());
   const avatar = (label, kind, big) => { const f = faceOf(label, kind); return `<span class="pr-av ${big ? 'big' : ''} ${f.photo ? 'has' : ''}">${f.photo ? imgTag(f.photo) : ''}<i>${ini(label)}</i></span>`; };
   const nameHtml = (label, kind) => { const f = faceOf(label, kind); if (kind === 'team' || !f.full) return `<b>${esc(kind === 'team' ? label : String(label).toUpperCase())}</b>`; const w = f.full.split(/\s+/), last = w.pop(); return `${esc(w.join(' '))} <b>${esc(last.toUpperCase())}</b>`; };

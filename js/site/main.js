@@ -10,6 +10,7 @@ import { getDatabase, ref, onValue, set } from 'https://www.gstatic.com/firebase
 import * as RL from '../shared/rivalry.js';
 import { FIREBASE_CONFIG } from '../config.js';
 import { TC, F1, MASTER, HELM, DEF } from '../shared/constants.js';
+import { img } from '../shared/assets.js';
 
 const app = initializeApp(FIREBASE_CONFIG);
 const db = getDatabase(app);
@@ -21,7 +22,7 @@ let view = 'home', me = '', sel = [], tm = {}, wt = 'd', sv = 'elo', msg = '', S
 
 const toArr = v => v ? (Array.isArray(v) ? v : Object.values(v)) : [];
 const nm = d => d.human || d.name;
-const av = d => d.photo ? `<img class="av" src="${d.photo}" alt="" onerror="this.remove()">` : '';
+const av = d => d.photo ? `<img class="av" src="${img(d.photo)}" alt="" onerror="this.remove()">` : '';
 const gridR = () => roster.filter(RL.inGrid);
 const humans = () => gridR().filter(d => d.human);
 const races = () => {
@@ -173,7 +174,7 @@ function applyDesign() {
   r.setProperty('--card', d.bg ? 'rgba(22,39,30,.86)' : '#16271e');
   if (d.bg) {
     const a = (d.dim ?? 60) / 100;
-    b.backgroundImage = `linear-gradient(rgba(14,26,20,${a}),rgba(14,26,20,${Math.min(a + .1, 1)})),url("${String(d.bg).replace(/"/g, '%22')}")`;
+    b.backgroundImage = `linear-gradient(rgba(14,26,20,${a}),rgba(14,26,20,${Math.min(a + .1, 1)})),url("${String(img(d.bg)).replace(/"/g, '%22')}")`;
     b.backgroundSize = 'cover'; b.backgroundPosition = 'center'; b.backgroundAttachment = 'fixed';
   } else b.backgroundImage = 'none';
 }
@@ -268,7 +269,7 @@ function renderHome() {
   const wa = missing.length ? `<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Hallo Jungs! 🏎️ Bitte tragt noch eure Verfügbarkeit für den Gurkensöhne Cup ein:\nEs fehlen noch: ${missing.map(nm).join(', ')}`)}">📲 Per WhatsApp erinnern</a>` : '';
   let hero;
   if (nx) {
-    hero = `<div class="hero" style="background-image:linear-gradient(135deg,rgba(14,26,20,.78),rgba(14,26,20,.92)),url('${nx.hero}')">
+    hero = `<div class="hero" style="background-image:linear-gradient(135deg,rgba(14,26,20,.78),rgba(14,26,20,.92)),url('${img(nx.hero)}')">
       <div class="sub">Nächstes Rennen, Nr. ${nx.num} von ${rs.length}</div>
       <h1>GP ${nx.country}</h1><div class="sub">${nx.city}</div>
       ${S.date ? `<div class="when">${fmtLong(S.date)}, ${S.start || '14:00'} bis ${S.end || '18:00'} Uhr</div><div class="cd" id="cd"></div>`
@@ -281,7 +282,7 @@ function renderHome() {
     hero = `<div class="hero" style="background:var(--card)"><h1>Saison beendet</h1><div class="sub">Alle Rennen sind gefahren.</div></div>`;
   }
   const ld = rs.filter(isDone).pop();
-  const pod = ld ? `<img class="pod" src="podium-${ld.code.toLowerCase()}.gif" alt="Podium ${ld.country}" data-c="${ld.code.toLowerCase()}" onerror="const e=['jpg','jpeg','png','webp'],i=+(this.dataset.i||0);if(i<e.length){this.dataset.i=i+1;this.src='podium-'+this.dataset.c+'.'+e[i]}else this.remove()">` : '';
+  const pod = ld ? `<img class="pod" src="${img('podium-' + ld.code.toLowerCase() + '.gif')}" alt="Podium ${ld.country}" data-c="${ld.code.toLowerCase()}" onerror="const e=['jpg','jpeg','png','webp'],i=+(this.dataset.i||0);if(i<e.length){this.dataset.i=i+1;this.src='${img('podium-')}'+this.dataset.c+'.'+e[i]}else this.remove()">` : '';
   const top = standings().slice(0, 5);
   document.getElementById('homeMain').innerHTML = hero + pod + `
     <div class="card"><h2>Neueste News</h2><ul class="news">${newsList().map(x => `<li>${x}</li>`).join('')}</ul></div>
@@ -329,7 +330,7 @@ function renderWertung() {
     : teamStandings().map(([t, p]) => ({ n: t, s: '', c: TC[t], p, ph: HELM[t] ? `helmet_${HELM[t]}.png` : '' }));
   document.getElementById('v-wertung').innerHTML = `
     <div class="seg"><button class="${wt === 'd' ? 'on' : ''}" data-a="wt" data-v="d">Fahrer</button><button class="${wt === 'x' ? 'on' : ''}" data-a="wt" data-v="x">Ergebnisse</button><button class="${wt === 't' ? 'on' : ''}" data-a="wt" data-v="t">Teams</button></div>
-    <div class="card" ${wt === 'x' ? 'style="overflow-x:auto;padding:0"' : ''}>${wt === 'x' ? crossHtml() : list.map((x, i) => `<div class="row"><div class="pos">${i + 1}</div><div class="bar" style="background:${x.c || '#888'}"></div>${x.ph ? `<img class="av" src="${x.ph}" alt="" onerror="this.remove()">` : ''}
+    <div class="card" ${wt === 'x' ? 'style="overflow-x:auto;padding:0"' : ''}>${wt === 'x' ? crossHtml() : list.map((x, i) => `<div class="row"><div class="pos">${i + 1}</div><div class="bar" style="background:${x.c || '#888'}"></div>${x.ph ? `<img class="av" src="${img(x.ph)}" alt="" onerror="this.remove()">` : ''}
       <div class="grow"><b>${x.n}</b>${x.s ? `<div class="sub">${x.s}</div>` : ''}</div><div class="pts">${x.p}</div></div>`).join('')}</div>`;
 }
 
@@ -340,7 +341,7 @@ function renderRennen() {
     return `<div style="border-bottom:1px solid var(--line)"><div class="row" style="border:0;cursor:pointer;${done ? 'opacity:.85' : ''}" data-a="rc" data-v="${r.num}"><div class="pos sub">${r.num}</div>${flag(r.cc)}
       <div class="grow"><b style="${nx && nx.num === r.num ? 'color:var(--gold)' : ''}">${r.country}</b><div class="sub">${r.city}</div></div>
       <div class="sub">${done ? '🏁 ' + (w || 'gefahren') : (nx && nx.num === r.num ? '⚡ als Nächstes' : '')} ${open ? '▲' : '▼'}</div></div>
-      ${open ? `<div style="padding:4px 0 14px"><img class="trk" src="${r.trk}" data-a="lb" data-v="${r.trk}" alt="Strecke ${r.country}" onerror="this.remove()">${archiveHtml(r, done)}</div>` : ''}</div>`;
+      ${open ? `<div style="padding:4px 0 14px"><img class="trk" src="${img(r.trk)}" data-a="lb" data-v="${img(r.trk)}" alt="Strecke ${r.country}" onerror="this.remove()">${archiveHtml(r, done)}</div>` : ''}</div>`;
   }).join('')}</div>`;
 }
 
@@ -381,7 +382,7 @@ function rivHtml() {
   const side = (n, align, win, lose) => {
     const d = full(n), p = pic(d);
     return `<div style="display:flex;flex-direction:column;align-items:${align === 'l' ? 'flex-end' : 'flex-start'};text-align:${align === 'l' ? 'right' : 'left'};min-width:0;opacity:${lose ? .55 : 1}">
-      ${p ? `<img src="${p}" alt="" onerror="this.remove()" style="width:56px;height:56px;object-fit:contain;margin-bottom:4px">` : ''}
+      ${p ? `<img src="${img(p)}" alt="" onerror="this.remove()" style="width:56px;height:56px;object-fit:contain;margin-bottom:4px">` : ''}
       <b style="color:${col(n)};word-break:break-word">${win ? '🥊 ' : ''}${nm(d)}</b><span class="sub" style="font-size:.72rem">${d.team || ''}</span></div>`;
   };
   const card = ({ rv, v, cat }) => {
@@ -414,7 +415,7 @@ function rivHtml() {
 function duelHead(a, c) {
   const one = n => {
     const d = roster.find(x => x.name === n) || {}, src = d.photo || (HELM[d.team] ? `helmet_${HELM[d.team]}.png` : '');
-    return `<div>${src ? `<img src="${src}" alt="" onerror="this.remove()">` : ''}<div><b style="color:${TC[d.team] || 'var(--tx)'}">${d.human || d.name || n}</b></div><div class="sub">${d.team || ''}</div></div>`;
+    return `<div>${src ? `<img src="${img(src)}" alt="" onerror="this.remove()">` : ''}<div><b style="color:${TC[d.team] || 'var(--tx)'}">${d.human || d.name || n}</b></div><div class="sub">${d.team || ''}</div></div>`;
   };
   return `<div class="dh">${one(a)}<div class="vs">VS</div>${one(c)}</div>`;
 }

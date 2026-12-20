@@ -13,6 +13,7 @@ import { createPredict } from './predict-ui.mjs';
 // Worker-Adresse und Firebase-Zugang stehen zentral in js/config.js
 import { FIREBASE_CONFIG, WORKER_URL } from '../config.js';
 import { TC, HELM, MASTER } from '../shared/constants.js';
+import { img } from '../shared/assets.js';
 
 const STAGES = [['🌱', 'Keimling'], ['🌿', 'Spross'], ['🌼', 'Blüte'], ['🥒', 'Gurke'], ['🥒✨', 'Prachtgurke']];
 const STAGE_FROM = [0, 2, 4, 7, 14];
@@ -348,7 +349,7 @@ function init() {
   const infoOf = key => (key.startsWith('special:') ? ((S.defs && S.defs.specials) || {})[key.slice(8)] : cardsMap()[key]);
   const seasonsList = () => [...new Set(Object.values(cardsMap()).map(c => c.season))].sort((a, b) => a - b);
   const helmetOf = team => (HELM[team] ? `helmet_${HELM[team]}.png` : '');
-  const imgOr = (src, emoji) => (src ? `<img src="${esc(src)}" alt="" onerror="this.remove()">` : `<span class="gc-emoji">${emoji}</span>`);
+  const imgOr = (src, emoji) => (src ? `<img src="${esc(img(src))}" alt="" onerror="this.remove()">` : `<span class="gc-emoji">${emoji}</span>`);
   const activeSpecials = () => {
     const sp = Object.values((S.defs && S.defs.specials) || {}).filter(x => x.season === curSeason()), maxR = Math.max(0, ...sp.map(x => x.race));
     return sp.filter(x => x.race >= maxR - 2).sort((a, b) => b.race - a.race || b.ges - a.ges);

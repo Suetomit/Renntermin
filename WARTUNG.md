@@ -17,7 +17,8 @@ Cloudflare bekommt den Worker automatisch von GitHub.
 | Casino / Lotto / Predict (Oberfläche) | `js/garden/casino-ui.mjs`, `lotto-ui.mjs`, `predict-ui.mjs` |
 | Presse / Lätti (Oberfläche) | `js/press/press-module.js` |
 | Worker-Adresse oder Firebase-Zugang der Seite | `js/config.js` (einzige Stelle) |
-| Teamfarben, Rennkalender, Punktetabelle, Helm-Bilder | `js/shared/constants.js` |
+| Teamfarben, Rennkalender, Punktetabelle, Helm-Zuordnung | `js/shared/constants.js` |
+| In welchem Ordner ein Bild gesucht wird | `js/shared/assets.js` |
 | Spielregeln, Preise, Limits, Lätti-Persönlichkeit | `worker/src/config.js`, `worker/src/routes/…`, `worker/src/cards/…` |
 | Discord-Erinnerungen, Quorum-Regel | `bots/discord-reminder-bot.mjs` |
 | Discord-Termin-Ankündigung | `bots/discord-event-bot.mjs` |
@@ -48,6 +49,26 @@ Ordner kann GitHub im Browser nicht hochladen, nur einzelne Dateien.
   `DRIVER_PINS`, `GEMINI_API_KEY`, `CASINO_KEY`. Die Datenbank-Adresse und der Zeitplan stehen in `worker/wrangler.jsonc`.
 - **Notbremse bei einem Fehler:** Cloudflare → *laetti-press → Deployments* → ältere Version → *Rollback*.
 - Fehler suchen: Cloudflare → *laetti-press → Observability / Logs*.
+
+## Bilder
+
+Alle Bilder liegen im Ordner `bilder/`. In Firebase (Admin → Fahrer → "Foto", Admin → Design → "Hintergrund") und im Worker steht
+weiterhin **nur der Dateiname**. Die Seite sucht ihn automatisch im richtigen Unterordner, nach diesem Muster:
+
+| Dateiname | Ordner |
+|---|---|
+| `helmet_<team>.png` | `bilder/helme/` |
+| `principal_<name>.png` | `bilder/teamchefs/` |
+| `icon_<name>_<stufe>.png` | `bilder/icons/` |
+| `<strecke>-gp.png` | `bilder/strecken/` |
+| `<Land>.avif` | `bilder/laender/` |
+| `podium-<kürzel>.gif` | `bilder/podium/` |
+| `logo.png`, `favicon.png`, `header_banner.png` und die Hintergrundbilder | `bilder/allgemein/` |
+| alles andere (also Fahrerfotos) | `bilder/fahrer/` |
+
+**Neues Bild hinzufügen:** in den passenden Unterordner hochladen (Ordner im Repo öffnen, *Add file → Upload files*), im Admin nur den
+Dateinamen eintragen. Ein neues Hintergrundbild für das Design legst du in `bilder/allgemein/` und trägst im Admin
+`allgemein/dateiname.jpg` ein (oder einen https-Link).
 
 ## Neuen Fahrer hinzufügen
 

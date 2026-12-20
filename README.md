@@ -55,7 +55,7 @@ js/site/main.js                 Logik der Hauptseite
 js/admin/                       Logik des Admin-Bereichs (main.js, Racenet-Import, Predict-Admin)
 js/garden/                      Gurkengarten (Garten, Quiz, Karten, Casino, Lotto, Predict)
 js/press/                       Lätti / Presse
-*.png, *.avif, *.gif, *.jpg     Bilder (liegen im Hauptordner)
+bilder/                         Alle Bilder, sortiert (fahrer, helme, strecken, laender, teamchefs, podium, allgemein)
 worker/                         Cloudflare-Worker (siehe worker/README-WORKER.md)
 bots/                           Discord-/Presse-/Rivalitäten-Bots, gemeinsame Hilfen in bots/lib/
 telemetry/                      Lokales Telemetrie-Skript (siehe telemetry/README-TELEMETRIE.md)

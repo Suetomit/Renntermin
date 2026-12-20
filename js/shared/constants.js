@@ -5,7 +5,7 @@
 // MASTER alle 24 Strecken (Kürzel, Flaggen-Code, Land, Stadt, Hero-Bild, Streckenbild)
 // HELM   Team -> Helm-Bild (helmet_<name>.png im Hauptordner)
 // DEF    Notfall-Fahrerliste, falls in Firebase noch kein "driverRoster" steht (Admin -> Fahrer pflegt die echte Liste)
-// Die Bilddateien selbst liegen im Hauptordner des Repos.
+// Die Bilddateien liegen im Ordner bilder/ (Zuordnung der Unterordner: js/shared/assets.js).
 
 export const TC = {'Ferrari':'#e8002d','McLaren':'#ff8000','Red Bull':'#3671c6','Mercedes-AMG Petronas':'#27f4d2','Aston Martin':'#358c75','Alpine':'#ff87bc','Williams':'#64c4ff','Visa Cash App RB':'#6692ff','Kick Sauber':'#52e252','Haas':'#b6babd'};
 export const F1 = {1:25,2:18,3:15,4:12,5:10,6:8,7:6,8:4,9:2,10:1};
