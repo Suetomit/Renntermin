@@ -19,10 +19,16 @@
   "observability": { "enabled": true },
 
   // Cron: Mittwochs und sonntags um 17:05, 18:05 und 19:05 UTC. Daran hängt die automatische Lotto-Ziehung um 19:00 Uhr deutscher Zeit.
-    "triggers": { "crons": ["5 17,18,19 * * WED,SUN"] },
+  // Zweiter Cron: täglicher Titelblatt-Check (siehe IMAGE und DAILY_CRON in src/config.js; beide Angaben müssen übereinstimmen).
+  "triggers": { "crons": ["5 17,18,19 * * WED,SUN", "20 19,20 * * *"] },
+
+  // Cloudflare Workers AI (Titelblatt-Bild). Kein Key nötig, läuft im kostenlosen Tageskontingent.
+  "ai": { "binding": "AI" },
 
   // Normale Variablen (keine Geheimnisse)
   "vars": {
-    "FIREBASE_DB_URL": "https://gurkensohne-cup-default-rtdb.europe-west1.firebasedatabase.app"
+    "FIREBASE_DB_URL": "https://gurkensohne-cup-default-rtdb.europe-west1.firebasedatabase.app",
+    // Öffentliche Adresse dieses Workers (wird für die Bild-Adresse des Titelblatts gespeichert)
+    "PUBLIC_URL": "https://laetti-press.der-alles-schecker.workers.dev"
   }
 }

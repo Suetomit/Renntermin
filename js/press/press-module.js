@@ -8,10 +8,31 @@ import { getDatabase, ref, onValue, query, limitToLast } from 'https://www.gstat
 
 // Worker-Adresse und Firebase-Zugang stehen zentral in js/config.js
 import { FIREBASE_CONFIG, WORKER_URL } from '../config.js';
+// Teamfarben (für den Farbverlauf des Titelblatts, falls noch kein Bild da ist)
+import { TC } from '../shared/constants.js';
 
 let DRIVERS = ['Timo', 'Pascale', 'Niklas', 'Tim', 'Marcel', 'Yannis', 'Eric', 'Philipp', 'Vivien', 'Cedric'];
 const TONE_ICON = { hitzig: '🔥', cool: '😎', boese: '😈', nett: '😊' };
 const TONE_NAME = { hitzig: 'hitzig', cool: 'cool', boese: 'böse', nett: 'nett' };
+// Zustände des Interviews (kommen von Lätti aus dem Worker, siehe worker/src/routes/interview.js)
+const STATE_NAME = { PRESSURE: 'Nachgehakt', PIVOT: 'Themenwechsel', WRAP: 'Schlusswort' };
+const SESSION_MS = 6 * 3600 * 1000; // wie INTERVIEW.SESSION_MS im Worker: danach gilt ein Interview als abgebrochen
+
+// Design des Titelblatts (Bild + Schlagzeile). Steht hier statt in css/site.css, damit das Presse-Modul in sich geschlossen bleibt.
+// So funktioniert es: Das Bild enthält KEINEN Text. Die deutsche Schlagzeile ist normaler HTML-Text, der über einem dunklen
+// Verlauf (::before) liegt, damit sie auf jedem Bild gut lesbar ist.
+const COVER_CSS = `
+.pcover{position:relative;aspect-ratio:16/9;min-height:190px;border-radius:14px;overflow:hidden;margin-bottom:14px;
+  background:linear-gradient(135deg,var(--cv,#25392d),#0e1a14) center/cover no-repeat;display:flex;align-items:flex-end;border:1px solid var(--line)}
+.pcover::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,14,11,.94) 0%,rgba(8,14,11,.72) 34%,rgba(8,14,11,.18) 68%,rgba(8,14,11,0) 100%)}
+.pcover .pc-tag{position:absolute;top:10px;left:12px;font:800 .68rem var(--hd);letter-spacing:.08em;text-transform:uppercase;color:#fff;background:rgba(8,14,11,.6);padding:3px 8px;border-radius:6px}
+.pcover .pc-txt{position:relative;padding:14px 16px 16px;width:100%}
+.pcover h3{font:800 clamp(1.25rem,5.2vw,1.9rem)/1.1 var(--hd);color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7);margin:0}
+.pcover .pc-sub{font-size:.72rem;color:#d5e0d8;margin-top:6px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.pstate{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--y);margin-left:6px}`;
+if (!document.getElementById('pressCoverCss')) {
+  const st = document.createElement('style'); st.id = 'pressCoverCss'; st.textContent = COVER_CSS; document.head.appendChild(st);
+}
 
 const root = document.getElementById('pressModule');
 if (root) init();
@@ -20,7 +41,7 @@ function init() {
   const app = initializeApp(FIREBASE_CONFIG, 'press');
   const db = getDatabase(app);
 
-  const S = { tab: 'news', login: null, news: [], questions: {}, profiles: {}, chat: [], pending: '', msg: '', info: '' };
+  const S = { tab: 'news', login: null, news: [], questions: {}, profiles: {}, chat: [], session: null, cover: null, pending: '', msg: '', info: '' };
   const drafts = {};
   try { S.login = JSON.parse(localStorage.getItem('pressLogin') || 'null'); } catch (e) { S.login = null; }
 
@@ -36,6 +57,12 @@ function init() {
     window.dispatchEvent(new Event('pressNewsUpdated'));
     render();
   });
+  // Titelblatt: jüngster Eintrag unter press/cover (Schlüssel = Datum, daher nach Datum sortiert)
+  onValue(query(ref(db, 'press/cover'), limitToLast(1)), s => {
+    const v = s.val() || {}, k = Object.keys(v)[0];
+    S.cover = k ? { date: k, ...v[k] } : null;
+    render();
+  });
   onValue(ref(db, 'driverRoster'), s => {
     const r = s.val(), list = r ? (Array.isArray(r) ? r : Object.values(r)) : [];
     const names = list.filter(d => d && d.human).map(d => d.human);
@@ -45,15 +72,18 @@ function init() {
   onValue(ref(db, 'press/questions'), s => { S.questions = s.val() || {}; render(); });
   onValue(ref(db, 'press/profiles'), s => { S.profiles = s.val() || {}; render(); });
 
-  let chatUnsub = null;
+  let chatUnsub = null, sessUnsub = null;
   function watchChat() {
     if (chatUnsub) { chatUnsub(); chatUnsub = null; }
-    S.chat = [];
+    if (sessUnsub) { sessUnsub(); sessUnsub = null; }
+    S.chat = []; S.session = null;
     if (!S.login) return;
     chatUnsub = onValue(query(ref(db, `press/chats/${S.login.name}`), limitToLast(30)), s => {
       S.chat = Object.values(s.val() || {}).sort((a, b) => a.ts - b.ts);
       render();
     });
+    // Stand des laufenden Interviews (schreibt nur der Worker): läuft es noch, ist es beendet, wie viele Runden?
+    sessUnsub = onValue(ref(db, `press/session/${S.login.name}`), s => { S.session = s.val(); render(); });
   }
   watchChat();
 
@@ -85,14 +115,29 @@ function init() {
          <button class="btn" data-act="login">Anmelden</button></div>`;
 
   const openSet = new Set();
-  const newsHtml = () => !S.news.length
+
+  // Titelblatt der Top-News des Tages: Bild als Hintergrund (ohne Text), deutsche Schlagzeile als HTML darüber.
+  // Gezeigt wird nur eine Adresse, die vom eigenen Worker stammt (die Datenbank ist für alle beschreibbar).
+  const coverHtml = () => {
+    const c = S.cover;
+    if (!c || !c.headline || (c.status !== 'done' && c.status !== 'failed')) return '';
+    const ok = typeof c.imageUrl === 'string' && (/^\/cover\/\d{4}-\d{2}-\d{2}$/.test(c.imageUrl) || c.imageUrl.startsWith(WORKER_URL + '/cover/'));
+    const url = ok ? (c.imageUrl.startsWith('/') ? WORKER_URL + c.imageUrl : c.imageUrl) : '';
+    const col = TC[c.team] || '#25392d';
+    const dt = new Date(c.date + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+    return `<div class="pcover" style="--cv:${esc(col)};${url ? `background-image:url('${esc(url)}');` : ''}" role="img" aria-label="Titelblatt: ${esc(c.headline)}">
+      <span class="pc-tag">Titelblatt · ${esc(dt)}</span>
+      <div class="pc-txt"><h3>${esc(c.headline)}</h3><div class="pc-sub">Die Top-Meldung des Tages · Lätti</div></div></div>`;
+  };
+
+  const newsHtml = () => !S.news.length && !coverHtml()
     ? '<div style="color:var(--m);font-size:0.85rem;">Noch keine News. Schreib eine Story oder beantworte eine Frage von Lätti!</div>'
-    : (() => {
+    : coverHtml() + (!S.news.length ? '' : (() => {
       const [f, ...rest] = S.news;
       return `<div class="slot-card" style="border-left:3px solid var(--y);margin-top:0;"><div style="font-size:0.7rem;color:var(--y);font-weight:800;">Neueste Meldung, ${fmtTs(f.ts)}</div>
         <div style="font-weight:800;font-size:1.05rem;margin:4px 0;">${esc(f.title)}</div><div style="font-size:0.88rem;line-height:1.45;">${esc(f.text)}</div></div>`
         + (rest.length ? `<div style="font-size:0.75rem;color:var(--m);margin:12px 0 4px;">Ältere Meldungen, antippen zum Aufklappen</div>` + rest.map(n => `<details class="pn" data-k="n${n.id}" ${openSet.has('n' + n.id) ? 'open' : ''}><summary><span style="color:var(--m);font-size:0.7rem;">${fmtTs(n.ts)}</span> <strong>${esc(n.title)}</strong></summary><div style="font-size:0.85rem;line-height:1.45;margin-top:6px;">${esc(n.text)}</div></details>`).join('') : '');
-    })();
+    })());
 
   const toneChip = t => { const k = topTone(t); return k ? `<span style="font-size:0.72rem;background:var(--bg);padding:2px 8px;border-radius:10px;">${TONE_ICON[k]} ${TONE_NAME[k]}</span>` : ''; };
 
@@ -123,18 +168,29 @@ function init() {
     <textarea id="storyText" class="pin-input" rows="5" maxlength="1200" placeholder="Deine Story ...">${esc(drafts.storyText || '')}</textarea>
     <button class="btn" data-act="story" ${S.pending ? 'disabled' : ''}>${S.pending === 'story' ? 'Lätti schreibt ...' : 'Story an die Presse schicken'}</button>` : '');
 
-  const chatHtml = () => loginHtml() + (S.login ? `
-    <div style="font-size:0.72rem;color:var(--m);margin-bottom:8px;">💡 Lätti kann interessante Aussagen als News veröffentlichen und anderen Fahrern Fragen dazu stellen (manchmal mit, manchmal ohne deinen Namen). Schreib <strong>privat:</strong> an den Anfang einer Nachricht, dann bleibt sie unter euch.</div>
+  // Lätti führt das Interview selbst: Der Fahrer startet es per Knopf (oder schreibt einfach los), Lätti stellt die Fragen.
+  // Nach 4-5 Antworten beendet sie es mit einer Schlagzeile; danach erscheint der Knopf für ein neues Interview.
+  const sessActive = () => !!(S.session && !S.session.ended && Date.now() - (S.session.lastTs || 0) < SESSION_MS);
+  const chatHtml = () => {
+    if (!S.login) return loginHtml();
+    const active = sessActive(), ended = !!(S.session && S.session.ended);
+    const bubbles = S.chat.length ? S.chat.map(m => `<div style="align-self:${m.role === 'user' ? 'flex-end' : 'flex-start'};max-width:85%;background:${m.role === 'user' ? 'rgba(255,215,0,0.12)' : 'var(--s3)'};padding:7px 10px;border-radius:10px;font-size:0.85rem;">
+          ${m.role === 'user' ? '' : `<div style="font-size:0.65rem;color:#27f4d2;font-weight:800;">LÄTTI${STATE_NAME[m.state] ? `<span class="pstate">${STATE_NAME[m.state]}</span>` : ''}</div>`}${esc(m.text)}</div>`).join('')
+      : '<div style="color:var(--m);font-size:0.85rem;">Lätti führt das Interview. Tippe auf „Interview starten“. (Sie ist eine KI-Figur.)</div>';
+    const footer = active
+      ? `<div style="font-size:0.72rem;color:var(--m);margin-bottom:6px;">Runde ${Math.min(S.session.turn || 0, 5)} von 5 · Lätti kann daraus eine Schlagzeile machen und anderen Fahrern Fragen stellen (manchmal mit, manchmal ohne deinen Namen). Schreib <strong>privat:</strong> an den Anfang einer Nachricht, dann bleibt sie unter euch.</div>
+         <div style="display:flex;gap:8px;">
+           <input id="chatIn" class="pin-input" style="margin-bottom:0;" maxlength="500" placeholder="Deine Antwort an Lätti ..." value="${esc(drafts.chatIn || '')}">
+           <button class="btn" style="margin-top:0;width:auto;" data-act="chat" ${S.pending ? 'disabled' : ''}>Senden</button>
+         </div>`
+      : `${ended ? '<div style="font-size:0.8rem;color:var(--m);margin-bottom:6px;">Das Interview ist beendet. Wenn Lätti noch Themen hat, kannst du ein neues starten.</div>' : ''}
+         <button class="btn" style="margin-top:0;" data-act="start" ${S.pending ? 'disabled' : ''}>${S.pending === 'chat' ? 'Lätti bereitet vor ...' : ended ? '🎙️ Neues Interview' : '🎙️ Interview starten'}</button>`;
+    return loginHtml() + `
     <div id="pressChatBox" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
-      ${S.chat.length ? S.chat.map(m => `<div style="align-self:${m.role === 'user' ? 'flex-end' : 'flex-start'};max-width:85%;background:${m.role === 'user' ? 'rgba(255,215,0,0.12)' : 'var(--s3)'};padding:7px 10px;border-radius:10px;font-size:0.85rem;">
-          ${m.role === 'user' ? '' : '<div style="font-size:0.65rem;color:#27f4d2;font-weight:800;">LÄTTI</div>'}${esc(m.text)}</div>`).join('')
-        : '<div style="color:var(--m);font-size:0.85rem;">Sag Hallo zu Lätti! (Sie ist eine KI-Figur.)</div>'}
+      ${bubbles}
       ${S.pending === 'chat' ? '<div style="font-size:0.8rem;color:var(--m);font-style:italic;">Lätti tippt ...</div>' : ''}
-    </div>
-    <div style="display:flex;gap:8px;">
-      <input id="chatIn" class="pin-input" style="margin-bottom:0;" maxlength="500" placeholder="Nachricht an Lätti ..." value="${esc(drafts.chatIn || '')}">
-      <button class="btn" style="margin-top:0;width:auto;" data-act="chat" ${S.pending ? 'disabled' : ''}>Senden</button>
-    </div>` : '');
+    </div>${footer}`;
+  };
 
   const TRAITS = {
     ehrgeiz: ['🏆', 'Ehrgeiz'], selbstbewusst: ['😏', 'Selbstbewusstsein'], angriff: ['⚔️', 'Angriffslust'], humor: ['😂', 'Humor'],
@@ -215,14 +271,15 @@ function init() {
       return render();
     }
     if (!S.login || S.pending) return;
-    if (a === 'chat') {
-      const message = (drafts.chatIn || '').trim(); if (!message) return;
+    if (a === 'chat' || a === 'start') {
+      const message = a === 'start' ? '' : (drafts.chatIn || '').trim();
+      if (a === 'chat' && !message) return;
       drafts.chatIn = '';
-      const j = await api('chat', { message });
+      const j = await api('chat', a === 'start' ? { start: true } : { message });
       if (!j) drafts.chatIn = message;
       else {
         const parts = [];
-        if (j.news) parts.push(`📰 Lätti hat daraus eine News gemacht: „${j.news}“`);
+        if (j.news) parts.push(`📰 Interview beendet, Schlagzeile veröffentlicht: „${j.news}“`);
         if (j.gossip) parts.push(`❓ Lätti stellt ${j.gossip} eine Frage dazu (${j.reveal ? 'mit deinem Namen' : 'anonym'}).`);
         if (parts.length) { S.info = parts.join(' '); render(); }
       }

@@ -1,18 +1,18 @@
 // =====================================================================================
-// routes/press.js - Lätti, die Reporterin: /chat, /story, /answer
+// routes/press.js - Lätti, die Reporterin: /story, /answer (+ gemeinsame Hilfen für das Interview in interview.js)
 // =====================================================================================
 // Aufgerufen vom Presse-Modul der Website (js press-module.js) per POST mit Fahrer + PIN.
 // Firebase-Pfade (alle unter press/, nur dieser Worker schreibt dort):
-//   press/chats/<Fahrer>     Chatverlauf mit Lätti
+//   press/chats/<Fahrer>     Chatverlauf mit Lätti (geschrieben von interview.js)
 //   press/news               veröffentlichte Presse-News
 //   press/questions          Interviewfragen (angelegt vom Worker bei Gerüchten und vom press-bot per Cron)
 //   press/profiles/<Fahrer>  Charakterprofil, das Lätti aus Antworten und Chats schätzt
 //   press/rivalryRequests    Anfragen für neue Rivalitäten (der rivalry-bot macht daraus echte Rivalitäten)
 // Lesen aus (ohne Schreiben): raceResults, driverRoster, rivalries, rivalryNews
-import { PERSONA, RIVAL_TONE, RTYPE, TONES, TRAITS, ARCHETYPE, SCORE_SCHEMA, SCORE_HELP, CHAT_Q, NEWS_Q, DEFAULT_HUMANS } from '../config.js';
-import { gemini, analyze } from '../lib/gemini.js';
+import { PERSONA, RIVAL_TONE, RTYPE, TONES, TRAITS, ARCHETYPE, SCORE_SCHEMA, SCORE_HELP, NEWS_Q, DEFAULT_HUMANS } from '../config.js';
+import { analyze } from '../lib/gemini.js';
 
-async function humans(db) {
+export async function humans(db) {
   const r = await db.get('driverRoster');
   const list = r ? (Array.isArray(r) ? r : Object.values(r)) : [];
   const m = {};
@@ -76,7 +76,7 @@ function leagueLabel(p, entries) {
   return ARCHETYPE[z[0][0]] + (z[1][1] >= 0.8 ? ` & ${ARCHETYPE[z[1][0]]}` : '');
 }
 
-async function updateProfile(db, d, a, note) {
+export async function updateProfile(db, d, a, note) {
   const p = (await db.get(`press/profiles/${d}`)) || { count: 0 };
   const sc = a.scores || {};
   p.scores = p.scores || {};
@@ -106,92 +106,6 @@ async function updateProfile(db, d, a, note) {
   }
 }
 
-const CHAT_NEWS_COOLDOWN_MS = 20 * 60 * 1000; // max. 1 Chat-News pro Fahrer alle 20 Minuten
-
-export async function chat(env, db, d, b) {
-  const msg = String(b.message || '').trim().slice(0, 500);
-  if (!msg) throw new Error('Nachricht ist leer.');
-  const priv = /^\s*(\/privat|privat:)/i.test(msg); // "privat: ..." -> wird nie veröffentlicht
-  const hm = await humans(db);
-  const others = Object.keys(hm).filter(k => k !== d);
-  const reveal = Math.random() < 0.4; // in ~40% der Fälle wird die Quelle genannt, sonst bleibt sie anonym (Liga-Drama!)
-  const hist = Object.values((await db.get(`press/chats/${d}`, CHAT_Q)) || {}).sort((x, y) => x.ts - y.ts);
-  const ctx = await context(db, d);
-  const contents = [
-    ...hist.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
-    { role: 'user', parts: [{ text: msg }] },
-  ];
-  const newsRule = priv
-    ? 'Der Fahrer hat diese Nachricht als "privat" markiert: setze "news" IMMER auf null.'
-    : 'Setze "news" nur, wenn die Nachricht eine konkrete, ligarelevante und harmlose Aussage enthält (z.B. Kampfansage, Prognose, Rivalität, ' +
-      'Rennbeichte, Setup-Geheimnis, Teamwechsel-Gerücht). Bei Smalltalk, Begrüßungen, Privatem, Gesundheit, ernsten Beleidigungen oder wenn nichts ' +
-      'Neues gesagt wurde: null. Der Artikel (max. 60 Wörter) bleibt bei dem, was gesagt wurde, und erfindet nichts dazu. Betrifft die Aussage einen ANDEREN Fahrer, ' +
-      (reveal ? `nenne ${d} als Quelle.` : 'nenne die Quelle NICHT, sondern schreibe es als Gerücht ("Aus dem Fahrerlager ist zu hören, ...").') +
-      ` Spricht ${d} über sich selbst (Prognose, Kampfansage), darfst du ${d} nennen.`;
-  const gossipRule = priv
-    ? 'Bei "privat" ist "gossip" IMMER null.'
-    : `Erwähnt ${d} einen ANDEREN Liga-Fahrer (${others.join(', ')}) mit einer spielerischen, harmlosen Stichelei, Behauptung oder Kritik, setze "gossip" auf ` +
-      '{"about":"<Vorname exakt aus der Liste>","question":"<Interviewfrage an diesen Fahrer, max. 30 Wörter, in deinem Stil>"}, sonst null. ' +
-      (reveal
-        ? `Nenne in der Frage ausdrücklich ${d} als Quelle (z.B. "${d} behauptet, ...").`
-        : 'Nenne die Quelle NICHT, formuliere anonym (z.B. "Im Fahrerlager wird gemunkelt, ...").') +
-      ' Bei ernsten Beleidigungen, Privatem oder Gesundheit: null.';
-  const system = `${PERSONA}\nDu sprichst gerade mit ${d}.\n${ctx}\n` +
-    `Antworte NUR mit JSON: {"reply":"deine Antwort an ${d}","news":null oder {"title":"max 10 Wörter","text":"..."},"gossip":null oder {"about":"...","question":"..."}}. ${newsRule} ${gossipRule}`;
-  const out = await gemini(env, system, contents, true);
-
-  let reply = out, news = null, gossip = null;
-  try {
-    const j = JSON.parse(out.replace(/```json|```/g, '').trim());
-    reply = String(j.reply || '').trim() || out;
-    news = j.news && j.news.title && j.news.text ? j.news : null;
-    gossip = !priv && j.gossip && hm[j.gossip.about] && j.gossip.about !== d && j.gossip.question ? j.gossip : null;
-  } catch (e) { /* Rohtext wird als Antwort genutzt, keine News */ }
-
-  const ts = Date.now();
-  await db.post(`press/chats/${d}`, { role: 'user', text: msg, ts });
-  await db.post(`press/chats/${d}`, { role: 'model', text: reply, ts: ts + 1 });
-
-  let publishedTitle = null;
-  if (news && !priv) {
-    const last = (await db.get(`press/lastChatNews/${d}`)) || 0;
-    if (ts - last > CHAT_NEWS_COOLDOWN_MS) {
-      await db.post('press/news', { title: String(news.title).slice(0, 120), text: String(news.text).slice(0, 700), author: 'Lätti', source: 'chat', ts }); // bewusst ohne driver: Chat-Quellen bleiben anonym
-      await db.put(`press/lastChatNews/${d}`, ts);
-      publishedTitle = String(news.title).slice(0, 120);
-    }
-  }
-
-  // Gerücht -> Frage an den erwähnten Fahrer (max. 1 pro Fahrer alle 12 h, nie wenn schon eine Frage offen ist)
-  let gossipAbout = null;
-  if (gossip) {
-    const about = gossip.about;
-    const lastG = (await db.get(`press/lastGossip/${about}`)) || 0;
-    const allQ = Object.values((await db.get('press/questions')) || {});
-    const hasOpen = allQ.some(q => q.driver === about && q.status === 'offen');
-    if (ts - lastG > 12 * 3600 * 1000 && !hasOpen) {
-      await db.post('press/questions', { driver: about, question: String(gossip.question).slice(0, 300), reason: 'Gerücht aus dem Fahrerlager', status: 'offen', ts, source: 'chat', from: reveal ? d : null, pinged: false });
-      await db.put(`press/lastGossip/${about}`, ts);
-      gossipAbout = about;
-    }
-  }
-
-  // Alle 4 Chat-Nachrichten fließt der Charakter-Eindruck ins Profil ein
-  const n = ((await db.get(`press/chatCount/${d}`)) || 0) + 1;
-  await db.put(`press/chatCount/${d}`, n);
-  if (n % 4 === 0) {
-    try {
-      const last = Object.values((await db.get(`press/chats/${d}`, CHAT_Q)) || {}).filter(m => m.role === 'user').map(m => m.text).slice(-4);
-      const a = await analyze(env,
-        `Bewerte den Charakter dieses Rennfahrers anhand seiner Äußerungen gegenüber einer Reporterin. ${SCORE_HELP} Antworte NUR mit JSON: ` +
-        `{${SCORE_SCHEMA},"summary":"max 12 Wörter","traits":["max 3 Stichworte"],"steckbrief":"ein Satz (max. 20 Wörter) über seine Art, im Stil einer Reporterin"}`,
-        last.join('\n---\n'));
-      await updateProfile(db, d, a, `Chat: ${a.summary}`);
-    } catch (e) { /* Profil-Update ist nice-to-have, der Chat soll deswegen nicht scheitern */ }
-  }
-  return { reply, news: publishedTitle, gossip: gossipAbout, reveal };
-}
-
 export async function story(env, db, d, b) {
   const text = String(b.text || '').trim().slice(0, 1200);
   if (text.length < 20) throw new Error('Story zu kurz (mindestens 20 Zeichen).');
@@ -208,6 +122,12 @@ export async function answer(env, db, d, b) {
   if (!q || q.driver !== d || q.status !== 'offen') throw new Error('Diese Frage ist nicht (mehr) offen.');
   const ans = String(b.answer || '').trim().slice(0, 800);
   if (ans.length < 3) throw new Error('Antwort ist zu kurz.');
+  return evaluateAnswer(env, db, d, qid, q, ans);
+}
+
+// Wertet die Antwort auf eine Presse-Frage aus: Ton, Profil, Interview-News, ggf. Rivalitäts-Anfrage.
+// Wird von /answer (Fragen-Tab) und vom Interview (wenn der Fahrer dort eine offene Frage beantwortet) genutzt.
+export async function evaluateAnswer(env, db, d, qid, q, ans) {
   const a = await analyze(env,
     `${PERSONA}\nDu wertest ein Interview aus. Lätti fragte ${d}: "${q.question}". Bewerte (1) den Ton der Antwort (hitzig, cool, boese, nett jeweils 0-1, unabhängig voneinander), ` +
     `(2) die Charakterzüge. ${SCORE_HELP} Schreibe außerdem einen kurzen Zeitungsartikel über das Interview. Antworte NUR mit JSON: ` +

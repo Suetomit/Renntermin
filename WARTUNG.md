@@ -20,6 +20,10 @@ Cloudflare bekommt den Worker automatisch von GitHub.
 | Teamfarben, Rennkalender, Punktetabelle, Helm-Zuordnung | `js/shared/constants.js` |
 | In welchem Ordner ein Bild gesucht wird | `js/shared/assets.js` |
 | Spielregeln, Preise, Limits, Lätti-Persönlichkeit | `worker/src/config.js`, `worker/src/routes/…`, `worker/src/cards/…` |
+| Interview-Regeln (Rundenzahl, Themenwechsel, Priorität) und Titelblatt-Bildmodell | `worker/src/config.js` (`INTERVIEW`, `IMAGE`) |
+| Aufbau des Interviews und der KI-Ausgabe (Zustände, JSON) | `worker/src/routes/interview.js` |
+| Welche Themen Lätti aus Rennen, Zitaten, Sticheleien zieht | `worker/src/lib/dossier.js` |
+| Design des Titelblatts auf der Presse-Seite | `js/press/press-module.js` (Abschnitt `COVER_CSS`) |
 | Discord-Erinnerungen, Quorum-Regel | `bots/discord-reminder-bot.mjs` |
 | Discord-Termin-Ankündigung | `bots/discord-event-bot.mjs` |
 | Lätti-Interviewfragen | `bots/press-bot.mjs` |
@@ -38,7 +42,7 @@ Ordner kann GitHub im Browser nicht hochladen, nur einzelne Dateien.
 | Was geändert | Wann gilt es? |
 |---|---|
 | Webseite (`index.html`, `css/`, `js/`, Bilder) | nach ca. 1 Minute (GitHub Pages), Seite mit `Strg+F5` neu laden |
-| `worker/…` | automatisch nach ca. 1 Minute. Prüfen: Reiter *Actions → Worker deployen* muss grün sein |
+| `worker/…` | automatisch nach ca. 1 Minute (bei Änderung per Patcher: *Actions → Worker deployen → Run workflow* von Hand starten). Prüfen: Reiter *Actions → Worker deployen* muss grün sein |
 | `bots/…` | beim nächsten geplanten Lauf. Sofort testen: *Actions →* Bot wählen → *Run workflow* |
 | `telemetry/…` | Dateien lokal auf dem PC ersetzen |
 

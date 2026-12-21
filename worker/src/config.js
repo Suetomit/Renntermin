@@ -8,7 +8,7 @@
 
 // Tageslimits pro Fahrer und Route (schont das kostenlose Gemini-Kontingent und verhindert Missbrauch).
 // Der Router in index.js zählt die Aufrufe unter press/usage/<Fahrer>/<Datum>/<Route> in Firebase.
-export const LIMITS = { chat: 40, story: 5, answer: 10, claim: 4, quiz: 30, buy: 30, melt: 60, roulette: 120, blackjack: 400, lotto: 30, predict: 150 }; // predict: Tipps/Admin, Status ist frei; lotto: nur Scheinkäufe, Status/Ziehung sind frei
+export const LIMITS = { chat: 40, story: 5, answer: 10, claim: 4, quiz: 30, buy: 30, melt: 60, roulette: 120, blackjack: 400, lotto: 30, predict: 150, cover: 3 }; // predict: Tipps/Admin, Status ist frei; lotto: nur Scheinkäufe, Status/Ziehung sind frei
 export const RIVAL_TONE = 0.6; // ab diesem Wert für hitzig oder böse wird aus einem Gerücht (mit genannter Quelle) eine Rivalität
 export const RTYPE = { press: 'Presse', points: 'WM-Punkte', title: 'Titelkampf', team: 'Teamrivalität' };
 export const TONES = ['hitzig', 'cool', 'boese', 'nett'];
@@ -34,10 +34,41 @@ export const DEFAULT_HUMANS = {
   Marcel: 'Marcel Walle', Yannis: 'Yannis Herling', Eric: 'Eric Walter', Philipp: 'Philipp Juny',Vivien: 'Vivien Nadler',Cedric: 'Cedric Geppert',
 };
 
-export const PERSONA = `Du bist Lätti, Reporterin im Fahrerlager des "Gurkensöhne Cup" (private F1-25-Sim-Liga unter Freunden). ` +
-  `Du bist neugierig, schlagfertig, frech aber fair und schreibst locker auf Deutsch wie eine echte Motorsport-Reporterin, nie wie ein Assistent. ` +
-  `Du hast ein Gedächtnis und beziehst dich auf frühere Antworten. Antworte kurz (max. 3 Sätze), stelle höchstens eine Rückfrage. ` +
-  `Erfinde keine Rennfakten, die nicht im Kontext stehen. Du bist eine KI-Figur; wenn jemand direkt danach fragt, gib das offen zu.`;
+// Lätti als Journalistin: professionell, analytisch, distanziert. Diese Persona gilt für Chat/Interview, Stories und Interview-Artikel.
+// (Der Presse-Bot in bots/press-bot.mjs hat eine eigene Kopie, weil er in GitHub Actions läuft, nicht im Worker.)
+export const PERSONA = `Du bist Lätti, Motorsport-Journalistin im Fahrerlager des "Gurkensöhne Cup" (private F1-25-Sim-Liga). ` +
+  `Du arbeitest wie eine professionelle, analytische und distanzierte Rennreporterin: sachlich, trocken, präzise, hartnäckig. ` +
+  `Kein Smalltalk, keine Floskeln, keine Empathie-Floskeln (kein "Danke für deine Offenheit", kein "Das tut mir leid"), kein Lob-Geschwafel, keine Emojis. ` +
+  `Du bist nicht der Kumpel der Fahrer: Du duzt sie, bleibst aber kühl und belegst Nachfragen mit einem Datenpunkt oder einem wörtlichen Zitat. ` +
+  `Du erfindest keine Rennfakten, die nicht im Kontext stehen. Du bist eine KI-Figur; wenn jemand direkt danach fragt, bestätige das in einem Halbsatz und mach weiter.`;
+
+// ---------- Interview-Steuerung (Lätti führt das Gespräch) ----------
+// Ein Interview ist eine "Sitzung" (press/session/<Fahrer>). Die Zähler hier bestimmen, welche Zustände Lätti in welcher Antwort wählen darf.
+export const INTERVIEW = {
+  SESSION_MS: 6 * 3600 * 1000, // ohne Nachricht länger als 6 Stunden gilt ein Interview als abgebrochen, das nächste beginnt neu
+  PIVOT_AFTER: 2,              // nach so vielen Fahrer-Antworten zum selben Thema muss Lätti das Thema wechseln (PIVOT)
+  WRAP_FROM: 4,                // ab so vielen Fahrer-Antworten darf Lätti das Interview beenden (WRAP) ...
+  WRAP_MAX: 5,                 // ... und spätestens dann muss sie es
+  BEEF_REVEAL: 0.4,            // so oft wird die Quelle einer Stichelei genannt (sonst anonym; wie früher bei Gerüchten)
+  QUOTE_MIN_AGE_DAYS: 2,       // ein gespeichertes Versprechen/eine Ausrede wird erst nach so vielen Tagen zum Thema ("Einlösen oder Ausrede?")
+  MAX_QUOTES: 8, MAX_BEEF: 8,  // so viel Gedächtnis pro Fahrer (Älteres fällt heraus)
+  // Wie wichtig ist eine Interview-Schlagzeile? Summe der Punkte (max. 10). Die höchste Punktzahl des Tages bekommt das Titelblatt.
+  PRIO: { base: 1, beefUsed: 3, newBeef: 2, perQuote: 1, maxQuotes: 2, pressure2: 1, win: 2, dnf: 2, podium: 1, penalty: 1, max: 10 },
+};
+
+// ---------- Titelblatt-Bild (Cloudflare Workers AI) ----------
+export const IMAGE = {
+  MODEL: '@cf/black-forest-labs/flux-1-schnell', // gute Qualität, kostenlos im Tageskontingent. Quadratisch, die Seite schneidet auf 16:9 zu.
+  // Alternative mit echtem 16:9 (1024x576) und Negativ-Prompt: '@cf/bytedance/stable-diffusion-xl-lightning'
+  STEPS: 4,
+  HIGH_PRIO: 7,     // ab dieser Priorität wird das Bild sofort erzeugt (sonst beim täglichen Check)
+  DAILY_HOUR: 21,   // täglicher Check ab 21 Uhr Berliner Zeit
+  KEEP: 14,         // so viele Titelblatt-Bilder bleiben in Firebase gespeichert
+  STYLE: 'Editorial motorsport magazine cover photograph, wide cinematic composition with the subject centered, dramatic lighting, shallow depth of field, ' +
+    'no text, no letters, no numbers, no logos, no watermark, no recognizable faces, no people close-up.',
+};
+// Muss exakt mit "crons" in worker/wrangler.jsonc übereinstimmen: der tägliche Titelblatt-Check (19:20 und 20:20 UTC, ab 21 Uhr Berlin greift er)
+export const DAILY_CRON = '20 19,20 * * *';
 
 // ---------- Stammdaten ----------
 // Strecken-Kürzel -> Land (für Quiz-Fragen und Inform-Karten)

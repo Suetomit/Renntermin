@@ -16,8 +16,12 @@ Diese Liste ist aus dem Code abgeleitet. **Pfade nie umbenennen**, sonst brechen
 | `trackRecords/<Code>` | Website (`syncRecords`), Admin (löschen) | Website, Worker |
 | `rivalries`, `rivalryNews` | rivalry-bot, Admin | Website, Worker, press-bot |
 | `press/rivalryRequests` | Worker | rivalry-bot |
-| `press/news`, `press/questions`, `press/profiles`, `press/chats/<Fahrer>` | Worker (`questions` auch press-bot) | Website |
+| `press/news`, `press/questions`, `press/profiles`, `press/chats/<Fahrer>` | Worker (`questions` auch press-bot; News jetzt auch als `source: 'interview-wrap'` mit `prio`) | Website |
 | `press/state` | press-bot | press-bot |
+| `press/session/<Fahrer>` | nur Worker | Website (Tab Lätti: läuft das Interview, Runde x von 5) |
+| `press/dossier/<Fahrer>/quotes`, `…/beef`, `…/done` | nur Worker | Worker (Gedächtnis von Lätti: Versprechen/Ausreden, Sticheleien anderer Fahrer, besprochene Themen) |
+| `press/cover/<Datum>` | nur Worker | Website (Titelblatt: Schlagzeile, Team, Status, Bild-Adresse) |
+| `press/coverImages/<Datum>` | nur Worker | Worker (Bild als Base64, ausgeliefert über `GET /cover/<Datum>`; die letzten 14 bleiben) |
 | `press/garden/<Fahrer>`, `press/daily/<Datum>`, `press/cardDefs`, `press/casino/…`, `press/lotto/…`, `press/predict/…`, `press/predictBoard/…`, `press/usage/…` | nur Worker | Website (Tipps/Scheine/Karten-Zustand nur verschlüsselt bzw. über den Worker) |
 
 ## Aktueller Stand der Regeln

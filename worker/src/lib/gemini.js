@@ -6,7 +6,8 @@
 import { sleep } from './util.js';
 
 // Ruft Gemini auf. Bei Überlastung (5xx) kurz erneut versuchen, danach auf ein Ausweich-Modell wechseln.
-export async function gemini(env, system, contents, json = false) {
+// temp = "Kreativität" (0 streng ... 1 frei). Standard 0.9 wie bisher; das Interview nutzt weniger, damit Lätti sachlich bleibt.
+export async function gemini(env, system, contents, json = false, temp = 0.9) {
   const models = [env.GEMINI_MODEL || 'gemini-flash-latest', env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest'];
   let busy = false, quota = false;
   for (const model of models) {
@@ -17,7 +18,7 @@ export async function gemini(env, system, contents, json = false) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          generationConfig: { temperature: 0.9, maxOutputTokens: 1500, ...(json ? { responseMimeType: 'application/json' } : {}) },
+          generationConfig: { temperature: temp, maxOutputTokens: 1500, ...(json ? { responseMimeType: 'application/json' } : {}) },
         }),
       });
       if (r.ok) {
