@@ -1,19 +1,29 @@
-// HUD: Fahrer, Gurkenpunkte, Live-Anzeige. Liest nur, schreibt nichts nach Firebase.
+// HUD: Profilbild, Gurken-Punkte, Live, Animations-Schalter. Liest nur, schreibt nichts nach Firebase.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { FIREBASE_CONFIG } from '../config.js';
-import { get, set } from './settings.js';
+import { DEF } from '../shared/constants.js';
+import { img } from '../shared/assets.js';
+import { get, set } from './settings.js?v=7';
 export const db = getDatabase(initializeApp(FIREBASE_CONFIG, 'paddock'));
+export let roster = DEF;
 let garden = {}, live = false, last = '';
+export const ich = () => { try { return String(JSON.parse(localStorage.getItem('pressLogin'))?.name || '').replace(/[<>&"]/g, ''); } catch (e) { return ''; } };
 function draw() {
-  let n = '';
-  try { n = JSON.parse(localStorage.getItem('pressLogin'))?.name || ''; } catch (e) { /* abgemeldet */ }
-  const safe = n.replace(/[<>&"]/g, '');
-  const html = `<img src="bilder/allgemein/logo.png" alt=""><span class="sp">${safe ? `<b>${safe}</b>, ${Number(garden[n]?.points) || 0} Punkte` : 'Nicht angemeldet'}</span>${live ? '<span class="live">LIVE</span>' : ''}<button class="mini" id="pdMode">${get('echtModus') ? 'Echt-Modus' : 'Nur lesen'}</button>`;
+  const n = ich(), d = roster.find(x => x.human === n), an = get('animationsEnabled');
+  document.body.classList.toggle('pd-still', !an);
+  const bild = d?.photo ? `<img class="pd-av" src="${img(d.photo)}" alt="">` : n ? `<span class="pd-av">${n[0]}</span>` : '';
+  const html = `<button class="mini pd-back" data-pd="paddock">‹ Paddock</button>${bild}<span class="sp">${n ? `<b>${n}</b> · ${Number(garden[n]?.points) || 0} Gurken-Punkte` : '<button class="mini" id="pdIn">Anmelden</button>'}</span>${live ? '<span class="live">LIVE</span>' : ''}<button class="pd-sw${an ? ' on' : ''}" id="pdAnim" title="Animationen an/aus" aria-pressed="${an}"></button><button class="mini" id="pdMode">${get('echtModus') ? 'Echt' : 'Nur lesen'}</button>`;
   if (html !== last) document.getElementById('pdHud').innerHTML = last = html;
 }
-document.getElementById('pdHud').addEventListener('click', e => { if (e.target.id === 'pdMode') { set('echtModus', !get('echtModus')); draw(); } });
+document.getElementById('pdHud').addEventListener('click', e => {
+  if (e.target.id === 'pdMode') set('echtModus', !get('echtModus'));
+  if (e.target.id === 'pdAnim') set('animationsEnabled', !get('animationsEnabled'));
+  if (e.target.id === 'pdIn') window.dispatchEvent(new Event('pd:anmelden'));
+  draw();
+});
+onValue(ref(db, 'driverRoster'), s => { const v = s.val(); if (v) roster = Object.values(v); draw(); });
 onValue(ref(db, 'press/garden'), s => { garden = s.val() || {}; draw(); });
 onValue(ref(db, 'liveTiming/sessionActive'), s => { live = !!s.val(); draw(); });
-setInterval(draw, 2000);
+setInterval(draw, 1500);
 draw();

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Gurkensöhne Paddock (Beta)</title>
 <link rel="stylesheet" href="css/site.css">
-<link rel="stylesheet" href="css/paddock/shell.css">
+<link rel="stylesheet" href="css/paddock/shell.css?v=7">
 </head>
 <body data-mode="world">
 <!-- Beta: nutzt dieselben Module wie index.html. Die IDs unten erwarten diese Module, nicht umbenennen. -->
@@ -27,12 +27,19 @@
 <div class="lb" id="lb" data-a="lbx"><img id="lbi" alt=""></div>
 <div id="pdNav"></div>
 <div id="pdBridge" hidden></div>
+<!-- Notausgang, falls die Navigation nicht startet. Bei jeder Änderung an css/paddock oder js/paddock die Zahl hinter ?v= hochzählen. -->
+<script>
+setTimeout(function () {
+  var n = document.getElementById('pdNav');
+  if (!n.children.length) n.innerHTML = '<p id="pdNot" style="margin:6px">Navigation lädt nicht. <a style="color:#ffd23f" href="javascript:location.reload()">Neu laden</a> · <a style="color:#ffd23f" href="index.html">Zur normalen Seite</a></p>';
+}, 6000);
+</script>
 <style id="pdTabs"></style>
-<script type="module" src="js/paddock/guard.js"></script>
-<script type="module" src="js/paddock/ui.js"></script>
+<script type="module" src="js/paddock/guard.js?v=7"></script>
+<script type="module" src="js/paddock/ui.js?v=7"></script>
 <script type="module" src="js/site/main.js"></script>
 <script type="module" src="js/press/press-module.js"></script>
 <script type="module" src="js/garden/garden-module.js"></script>
-<script type="module" src="js/paddock/main.js"></script>
+<script type="module" src="js/paddock/main.js?v=7"></script>
 </body>
 </html>

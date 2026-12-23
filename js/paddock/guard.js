@@ -1,6 +1,6 @@
 // Nur-Lesen-Modus: Die Beta nutzt die echten Daten. Solange "Echt-Modus" aus ist, wird Schreiben gesperrt.
 import { WORKER_URL } from '../config.js';
-import { get } from './settings.js';
+import { get } from './settings.js?v=7';
 const TEXT = 'Nur-Lesen-Modus: oben im HUD auf Echt-Modus schalten.';
 // Diese Worker-Aufrufe zeigen nur an oder bereiten Tagesdaten vor
 const READ = ['status', 'prepare'];

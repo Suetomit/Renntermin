@@ -1,5 +1,5 @@
 // Anpassungen nur für die Beta: Status-Chips, Icons statt Emoji-Tabs, Login-Abgleich.
-import { icon } from './stations.js';
+import { icon } from './stations.js?v=7';
 
 // main.js zeichnet in der Beta nur die sichtbare Ansicht (spart bei Live-Daten Leistung)
 window.gcNurAktiv = true;
@@ -11,6 +11,7 @@ window.gcStatusTag = d => {
 };
 
 const P = {
+  liga: 'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8M7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4',
   garden: 'M12 21v-9M12 12C6 12 5 7 5 5c5 0 7 3 7 7zM12 14c5 0 7-3 7-7-4 0-7 2-7 7z',
   quiz: 'M9 9a3 3 0 115 2c-1.500 1-2 1.500-2 3M12 18v.5',
   cards: 'M8 4h11v14H8zM5 7v14h11', casino: 'M5 5h14v14H5zM9 9h.1M15 15h.1M12 12h.1',
@@ -27,6 +28,7 @@ for (const id of ['gardenModule', 'pressModule']) {
     b.dataset.pdi = 1;
     const t = b.firstChild;
     if (t?.nodeType === 3) t.nodeValue = t.nodeValue.replace(/^[^\p{L}]+/u, '');
+    if (b.dataset.tab === 'liga' && t?.nodeType === 3) t.nodeValue = 'Gurken-Liga';
     if (P[b.dataset.tab]) b.insertAdjacentHTML('afterbegin', icon({ icon: P[b.dataset.tab] }));
   });
     if (id === 'gardenModule') umzug(root);
@@ -40,7 +42,7 @@ setInterval(() => { if (read() !== last) { last = read(); window.dispatchEvent(n
 // Klatsch, Gurken-Liga und VIP zeichnet weiter das Garten-Modul. Hier bekommen sie nur ihre eigene Überschrift.
 function umzug(root) {
   const h = location.hash, klatsch = h === '#presse/1';
-  const name = klatsch ? 'Tagesklatsch' : h === '#daten/2' ? 'Gurken-Liga' : h.startsWith('#vip') ? 'VIP-Lounge' : '';
+  const name = klatsch ? 'Tagesklatsch' : h.startsWith('#vip') ? 'VIP-Lounge' : '';
   const t = root.querySelector('.card-title>span');
   if (name && t && t.textContent !== name) t.textContent = name;
   // Leerzustand: noch kein Klatsch (keine Meldungs-Kästen), dann den Weg in den Garten anbieten
