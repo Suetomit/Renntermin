@@ -13,9 +13,6 @@ body[data-mode=broadcast] #pdStage{background:#0a100d!important}
 #pdNav button{flex:1;max-width:110px;min-width:0;background:none;border:0;color:var(--mu);font:600 .62rem var(--bd);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 #pdNav button.on{color:var(--gold)}
 svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#pdMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
-#pdMap button{display:flex;gap:12px;align-items:center;min-height:74px;padding:14px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;font:800 1.05rem var(--hd);cursor:pointer;text-align:left}
-#pdMap svg{color:var(--gold)}
 #pdToast{position:fixed;left:16px;right:16px;bottom:90px;z-index:70;background:#2b2408;border:1px solid var(--gold);border-radius:10px;padding:10px;text-align:center}
 .pd-chip{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:5px;font:800 .68rem var(--bd);background:#c1121f;color:#fff}
 .pd-chip.off{background:#55645a}
@@ -25,7 +22,6 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #v-stats .row .grow>b,#v-stats .row .grow>.sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:430px){#v-stats .row .av{display:none}}
 /* Badges */
-#pdMap [data-badge]:not([data-badge=""])::after{content:attr(data-badge);margin-left:auto;padding:3px 8px;border-radius:20px;background:#e10600;color:#fff;font:700 .7rem var(--bd)}
 #pdNav [data-badge]:not([data-badge=""]){position:relative}
 #pdNav [data-badge]:not([data-badge=""])::after{content:"";position:absolute;top:0;left:calc(50% + 7px);width:8px;height:8px;border-radius:50%;background:#e10600}
 #v-home>.mini{margin-bottom:14px}
@@ -35,3 +31,18 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #pdEinlauf b{font:800 3.4rem var(--hd);color:var(--gold)}
 #pdEinlauf small{color:var(--mu);margin-top:24px}
 @keyframes pd-in{from{opacity:0;transform:translateX(-45vw)}}
+/* Paddock-Karte: am Handy eine Straße aus großen Karten */
+#pdMap{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+#pdMap button{position:relative;display:block;height:150px;padding:0;overflow:hidden;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;font:800 1.05rem var(--hd);cursor:pointer}
+#pdMap .pd-crop{position:absolute;inset:0;width:100%;height:100%}
+#pdMap span{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;padding:28px 14px 10px;background:linear-gradient(transparent,rgba(6,12,9,.95))}
+#pdMap span svg{color:var(--gold)}
+#pdMap [data-badge]:not([data-badge=""])::after{content:attr(data-badge);position:absolute;top:8px;right:8px;z-index:1;padding:3px 8px;border-radius:20px;background:#e10600;color:#fff;font:700 .7rem var(--bd);white-space:nowrap}
+/* Breite Bildschirme: räumliche Karte mit Hotspots */
+@media (min-width:760px){
+  #pdMap{display:block;position:relative;left:50%;transform:translateX(-50%);width:min(1200px,100vw - 32px);aspect-ratio:16/9;background:var(--map) center/cover;border-radius:16px}
+  #pdMap button{position:absolute;left:var(--l);top:var(--t);width:var(--w);height:var(--h);background:none;border:2px solid transparent;overflow:visible}
+  #pdMap button:hover,#pdMap button:focus-visible{border-color:var(--gold);background:rgba(255,210,63,.1)}
+  #pdMap .pd-crop{display:none}
+  #pdMap span{left:50%;right:auto;bottom:4px;transform:translateX(-50%);padding:6px 12px;border-radius:20px;background:rgba(8,14,11,.92);white-space:nowrap}
+}

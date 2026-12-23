@@ -1,6 +1,9 @@
 // Anpassungen nur für die Beta: Status-Chips, Icons statt Emoji-Tabs, Login-Abgleich.
 import { icon } from './stations.js';
 
+// main.js zeichnet in der Beta nur die sichtbare Ansicht (spart bei Live-Daten Leistung)
+window.gcNurAktiv = true;
+
 // main.js fragt diese Funktion ab, falls es sie gibt (index.html hat sie nicht)
 window.gcStatusTag = d => {
   const t = d.stale ? 'OFF' : [4, 6, 7].includes(d.resultStatus) ? 'DNF' : d.resultStatus === 5 ? 'DSQ' : '';

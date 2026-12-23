@@ -492,7 +492,8 @@ function renderLive() {
 function render() {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  renderHome(); renderTermin(); renderWertung(); renderStats(); renderRennen(); renderLive();
+  // Optional (nur Paddock-Beta): nur die sichtbare Ansicht zeichnen, sonst wie bisher alle
+  for (const [v, f] of [['home', renderHome], ['termin', renderTermin], ['wertung', renderWertung], ['stats', renderStats], ['rennen', renderRennen], ['live', renderLive]]) if (!window.gcNurAktiv || view === v) f();
 }
 
 
