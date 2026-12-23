@@ -483,7 +483,7 @@ function renderLive() {
   const tk = [...(LT.ticker || [])].reverse();
   lt.innerHTML = `<div class="card" style="overflow-x:auto"><h2>${LT.sessionActive ? '🔴 Live-Timing' : 'Letzte Session'}</h2>
     <table class="tbl"><thead><tr><th>Fahrer</th><th>Rd</th><th>Abstand</th><th>S1</th><th>S2</th><th>S3</th><th>Reifen</th><th>Box</th></tr></thead><tbody>${ds.map(([k, d]) => {
-      const i = byIng(d.name), tag = d.stale ? ' (weg)' : (d.resultStatus === 4 || d.resultStatus === 6) ? ' (OUT)' : d.resultStatus === 5 ? ' (DSQ)' : '';
+      const i = byIng(d.name), tag = window.gcStatusTag ? window.gcStatusTag(d) : d.stale ? ' (weg)' : (d.resultStatus === 4 || d.resultStatus === 6) ? ' (OUT)' : d.resultStatus === 5 ? ' (DSQ)' : '';
       return `<tr><td data-a="hi" data-v="${k}" style="cursor:pointer;border-left:4px solid ${(i && TC[i.team]) || '#888'}${hiCar === +k ? ';color:var(--gold)' : ''}">P${d.pos} <b>${i ? nm(i) : d.name}</b>${tag}</td><td>${d.lap ?? '-'}</td><td>${d.gapMs > 0 ? '+' + (d.gapMs / 1000).toFixed(3) : '-'}</td><td>${fmtMs(d.sector1Ms)}</td><td>${fmtMs(d.sector2Ms)}</td><td>${fmtMs(d.sector3Ms)}</td><td>${d.tyre || '?'}</td><td>${d.pitStops ?? 0}</td></tr>`; }).join('')}</table></div>
     <div class="card"><h2>Ticker</h2>${tk.length ? `<ul class="news">${tk.map(x => `<li>${x}</li>`).join('')}</ul>` : '<div class="sub">Keine Events bisher.</div>'}</div>`;
   updateMap(); document.getElementById('lstr').innerHTML = strHtml();

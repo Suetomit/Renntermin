@@ -1,0 +1,33 @@
+// Anpassungen nur für die Beta: Status-Chips, Icons statt Emoji-Tabs, Login-Abgleich.
+import { icon } from './stations.js';
+
+// main.js fragt diese Funktion ab, falls es sie gibt (index.html hat sie nicht)
+window.gcStatusTag = d => {
+  const t = d.stale ? 'OFF' : [4, 6, 7].includes(d.resultStatus) ? 'DNF' : d.resultStatus === 5 ? 'DSQ' : '';
+  return t ? `<span class="pd-chip${t === 'OFF' ? ' off' : ''}">${t}</span>` : '';
+};
+
+const P = {
+  garden: 'M12 21v-9M12 12C6 12 5 7 5 5c5 0 7 3 7 7zM12 14c5 0 7-3 7-7-4 0-7 2-7 7z',
+  quiz: 'M9 9a3 3 0 115 2c-1.500 1-2 1.500-2 3M12 18v.5',
+  cards: 'M8 4h11v14H8zM5 7v14h11', casino: 'M5 5h14v14H5zM9 9h.1M15 15h.1M12 12h.1',
+  lotto: 'M3 7h18v4a2 2 0 000 4v3H3v-3a2 2 0 000-4z', predict: 'M4 17l5-6 4 3 7-8M15 6h5v5',
+  news: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', fragen: 'M4 5h16v11H9l-5 4z',
+  story: 'M4 20l1-5L16 4l4 4L9 19z', chat: 'M9 5a3 3 0 016 0v6a3 3 0 01-6 0zM5 11a7 7 0 0014 0M12 18v3',
+  profile: 'M12 4a4 4 0 110 8 4 4 0 010-8zM4 21c1-8 15-8 16 0',
+};
+// Die Module zeichnen sich per innerHTML neu, deshalb beobachten und jedes Mal nachbessern
+for (const id of ['gardenModule', 'pressModule']) {
+  const root = document.getElementById(id);
+  new MutationObserver(() => root.querySelectorAll('[data-act=tab],[data-act=cardsTab],.card-title>span:first-child').forEach(b => {
+    if (b.dataset.pdi) return;
+    b.dataset.pdi = 1;
+    const t = b.firstChild;
+    if (t?.nodeType === 3) t.nodeValue = t.nodeValue.replace(/^[^\p{L}]+/u, '');
+    if (P[b.dataset.tab]) b.insertAdjacentHTML('afterbegin', icon({ icon: P[b.dataset.tab] }));
+  })).observe(root, { childList: true, subtree: true });
+}
+
+const read = () => { try { return localStorage.getItem('pressLogin'); } catch (e) { return null; } };
+let last = read();
+setInterval(() => { if (read() !== last) { last = read(); window.dispatchEvent(new Event('gc:login')); } }, 700);

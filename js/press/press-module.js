@@ -86,6 +86,13 @@ function init() {
     sessUnsub = onValue(ref(db, `press/session/${S.login.name}`), s => { S.session = s.val(); render(); });
   }
   watchChat();
+  // Optional (nur die Paddock-Beta sendet 'gc:login'): Login eines anderen Moduls sofort übernehmen
+  window.addEventListener('gc:login', () => {
+    let l = null;
+    try { l = JSON.parse(localStorage.getItem('pressLogin') || 'null'); } catch (e) { /* abgemeldet */ }
+    if (JSON.stringify(l) === JSON.stringify(S.login)) return;
+    S.login = l; S.msg = ''; S.info = ''; watchChat(); render();
+  });
 
   // ---------- Worker-Aufruf ----------
   async function api(route, payload) {

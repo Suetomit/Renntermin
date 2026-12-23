@@ -17,3 +17,10 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #pdMap button{display:flex;gap:12px;align-items:center;min-height:74px;padding:14px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;font:800 1.05rem var(--hd);cursor:pointer;text-align:left}
 #pdMap svg{color:var(--gold)}
 #pdToast{position:fixed;left:16px;right:16px;bottom:90px;z-index:70;background:#2b2408;border:1px solid var(--gold);border-radius:10px;padding:10px;text-align:center}
+.pd-chip{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:5px;font:800 .68rem var(--bd);background:#c1121f;color:#fff}
+.pd-chip.off{background:#55645a}
+#gardenModule [data-act=tab] .pdi,#pressModule [data-act=tab] .pdi{width:15px;height:15px;vertical-align:-3px;margin-right:5px}
+/* Elo: Name und Team immer einzeilig */
+#v-stats .row{gap:7px}
+#v-stats .row .grow>b,#v-stats .row .grow>.sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:430px){#v-stats .row .av{display:none}}

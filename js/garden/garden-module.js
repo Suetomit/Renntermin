@@ -142,6 +142,14 @@ function init() {
     if (JSON.stringify(l) !== JSON.stringify(S.login)) { S.login = l; QZ = {}; qzSent.clear(); render(); }
   }, 5000);
 
+  // Optional (nur die Paddock-Beta sendet 'gc:login'): Login eines anderen Moduls sofort übernehmen
+  window.addEventListener('gc:login', () => {
+    let l = null;
+    try { l = JSON.parse(localStorage.getItem('pressLogin') || 'null'); } catch (e) { /* abgemeldet */ }
+    if (JSON.stringify(l) === JSON.stringify(S.login)) return;
+    S.login = l; S.msg = ''; S.info = ''; QZ = {}; qzSent.clear(); render();
+  });
+
   // ---------- Worker-Aufruf ----------
   async function api(route, payload) {
     S.msg = ''; S.info = ''; S.pending = route; render();
