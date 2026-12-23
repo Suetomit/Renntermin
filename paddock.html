@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Gurkensöhne Paddock (Beta)</title>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/paddock/shell.css">
+</head>
+<body data-mode="world">
+<!-- Beta: nutzt dieselben Module wie index.html. Die IDs unten erwarten diese Module, nicht umbenennen. -->
+<div id="pdStage"></div>
+<header id="pdHud"></header>
+<div id="st" hidden></div>
+<main>
+  <div id="pdSub" class="seg"></div>
+  <section class="view on" id="v-home"><div id="pdMap"></div><div id="homeMain"></div></section>
+  <section class="view" id="v-garden"><div class="card" id="gardenModule"></div></section>
+  <section class="view" id="v-termin"></section>
+  <section class="view" id="v-wertung"></section>
+  <section class="view" id="v-stats"></section>
+  <section class="view" id="v-rennen"></section>
+  <section class="view" id="v-live"></section>
+  <section class="view" id="v-presse"><div class="card" id="pressModule"></div></section>
+</main>
+<div class="lb" id="lb" data-a="lbx"><img id="lbi" alt=""></div>
+<div id="pdNav"></div>
+<div id="pdBridge" hidden></div>
+<style id="pdTabs"></style>
+<script type="module" src="js/paddock/guard.js"></script>
+<script type="module" src="js/site/main.js"></script>
+<script type="module" src="js/press/press-module.js"></script>
+<script type="module" src="js/garden/garden-module.js"></script>
+<script type="module" src="js/paddock/main.js"></script>
+</body>
+</html>

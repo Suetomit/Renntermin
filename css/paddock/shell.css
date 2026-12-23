@@ -1,0 +1,19 @@
+/* Paddock-Rahmen. Wird nach site.css geladen und gilt nur für paddock.html. */
+body{padding-top:calc(58px + env(safe-area-inset-top))}
+body[data-mode=world]{--card:rgba(22,39,30,.88)}
+body[data-mode=broadcast]{--card:#121c17;--line:#2d4236}
+#pdStage{position:fixed;inset:0;z-index:-1;background:#0e1a14}
+body[data-mode=broadcast] #pdStage{background:#0a100d!important}
+#pdHud,#pdNav{position:fixed;left:0;right:0;z-index:30;background:#0e1a14;display:flex;align-items:center}
+#pdHud{top:0;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);font-size:.85rem}
+#pdHud img{height:30px}
+#pdHud .sp{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#pdHud .live{color:#fff;background:#e10600;border-radius:6px;padding:2px 8px;font-weight:700}
+#pdNav{bottom:0;justify-content:center;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+#pdNav button{flex:1;max-width:110px;min-width:0;background:none;border:0;color:var(--mu);font:600 .62rem var(--bd);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+#pdNav button.on{color:var(--gold)}
+svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#pdMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
+#pdMap button{display:flex;gap:12px;align-items:center;min-height:74px;padding:14px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;font:800 1.05rem var(--hd);cursor:pointer;text-align:left}
+#pdMap svg{color:var(--gold)}
+#pdToast{position:fixed;left:16px;right:16px;bottom:90px;z-index:70;background:#2b2408;border:1px solid var(--gold);border-radius:10px;padding:10px;text-align:center}
