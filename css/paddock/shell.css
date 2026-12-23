@@ -82,3 +82,7 @@ body.pd-still .pd-geh{display:none}
 #pdLogin img{height:64px;object-fit:contain}
 #pdLogin select,#pdLogin input{width:100%;padding:11px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#121c17;color:var(--tx)}
 @media (orientation:landscape) and (max-height:500px){#pdLogin img,#pdLogin h2{display:none}}
+/* Login-Zeilen und Namenswahl ausblenden, wenn angemeldet */
+#gardenModule div:has(>[data-act=logout]),#pressModule div:has(>[data-act=logout]){display:none!important}
+#v-termin.pd-ich .pick,#v-termin.pd-ich .sub:has(+.pick){display:none}
+#pdOut{display:flex;padding:5px 8px}#pdOut svg{width:17px;height:17px}

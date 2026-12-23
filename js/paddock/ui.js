@@ -1,5 +1,5 @@
 // Anpassungen nur für die Beta: Status-Chips, Icons statt Emoji-Tabs, Login-Abgleich.
-import { icon } from './stations.js?v=7';
+import { icon } from './stations.js?v=8';
 
 // main.js zeichnet in der Beta nur die sichtbare Ansicht (spart bei Live-Daten Leistung)
 window.gcNurAktiv = true;
@@ -47,4 +47,36 @@ function umzug(root) {
   if (name && t && t.textContent !== name) t.textContent = name;
   // Leerzustand: noch kein Klatsch (keine Meldungs-Kästen), dann den Weg in den Garten anbieten
   if (klatsch && !root.querySelector('.note') && !root.querySelector('#pdWater')) root.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="pdWater" data-pd="garten">Zum Gurkengarten</button>');
+}
+
+// Angemeldet: Rennleitung wählt dich selbst aus, "Wer bist du?" entfällt
+const termin = document.getElementById('v-termin');
+let geladen = '';
+function ich() {
+  let name = '';
+  try { name = JSON.parse(read())?.name || ''; } catch (e) { /* abgemeldet */ }
+  const b = [...termin.querySelectorAll('[data-a="user"]')].find(x => x.dataset.v === name);
+  termin.classList.toggle('pd-ich', !!b);
+  if (!b) { geladen = ''; return; }
+  // Zweiter Fall: die gespeicherten Termine kamen erst nach der Auswahl an, dann einmal neu laden,
+  // sonst würde "Speichern" sie überschreiben
+  const gespeichert = b.textContent.startsWith('✓') && geladen !== name;
+  if (gespeichert) geladen = name;
+  if (!b.classList.contains('on') || (gespeichert && !termin.querySelector('.dy.on'))) return b.click();
+  termin.querySelectorAll('.card>.sub').forEach(s => {
+    const t = s.textContent.replace('2. An welchen', '1. An welchen').replace('3. Uhrzeit', '2. Uhrzeit');
+    if (t !== s.textContent) s.textContent = t;
+  });
+}
+new MutationObserver(ich).observe(termin, { childList: true });
+window.addEventListener('gc:login', ich);
+
+// Anmelden gibt es nur noch auf der Anmeldeseite: Formulare in Garten und Presse durch einen Knopf ersetzen
+for (const id of ['gardenModule', 'pressModule']) {
+  const root = document.getElementById(id);
+  new MutationObserver(() => {
+    const form = root.querySelector('#gardenName, #pressName')?.parentElement;
+    if (form) form.innerHTML = '<button class="btn pd-anmelden">Anmelden</button>';
+  }).observe(root, { childList: true, subtree: true });
+  root.addEventListener('click', e => { if (e.target.closest('.pd-anmelden')) window.dispatchEvent(new Event('pd:anmelden')); });
 }
