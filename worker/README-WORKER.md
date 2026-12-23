@@ -71,4 +71,7 @@ liefern in Antworten und Datenbank exakt dieselben Ergebnisse.
 - **Einmalig nötig:** In `wrangler.jsonc` steht die Bindung `"ai"` (Workers AI). Sie braucht keinen Key. Falls "Worker deployen" wegen dieser Bindung rot wird:
   Cloudflare -> API-Token -> Berechtigung *Workers AI* ergänzen.
 - **Testen:** `/cover` per POST (Fahrer + PIN) löst den täglichen Check von Hand aus (max. 3x pro Tag und Fahrer).
+- **Bild-Prompt:** Für das Bild schreibt eine eigene KI-Anfrage ("Bildredakteurin", `scenePrompt` in `src/lib/cover.js`) aus Schlagzeile, Artikeltext und Fakten (Strecke, Teamfarben) eine Szene. Was dem Bildmodell wirklich geschickt wurde, steht zum Nachlesen in `press/cover/<Datum>/imagePromptFinal`.
+- **Lätti-Wissen:** Das Dossier enthält jetzt auch `season` (WM-Stand), `season_form` (letzte 6 Rennen) und `head_to_head` (Bilanz gegen Teamkollege und andere Menschen), damit Vergleiche und Trends belegt sind.
+- **Quiz-Zeit:** Pro Fragenart in `QUIZ_SECONDS` (`src/routes/quiz.js`): Presse-Meldungen 20 Sekunden, alles andere 10.
 - **Fällt Workers AI aus,** zeigt die Seite das Titelblatt mit Teamfarbe statt Bild; die Schlagzeile bleibt.

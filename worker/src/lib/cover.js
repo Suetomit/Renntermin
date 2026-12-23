@@ -14,6 +14,7 @@
 //   press/coverImages/<Datum>  { b64, mime, ts }
 // Status: candidate (wartet) -> working (wird gerade erzeugt) -> done | failed (max. 3 Versuche)
 import { IMAGE } from '../config.js';
+import { gemini } from './gemini.js';
 import { berlinNow } from './time.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -22,7 +23,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*' };
 export async function queueCover(env, db, ctx, c) {
   const top = await db.mutate(`press/cover/${c.date}`, cur => {
     if (cur && (cur.status === 'done' || cur.status === 'working' || (cur.prio || 0) >= c.prio)) return { next: cur, out: false };
-    return { next: { newsId: c.newsId, headline: c.headline, driver: c.driver, team: c.team || null, prio: c.prio, imagePrompt: c.imagePrompt, status: 'candidate', ts: Date.now() }, out: true };
+    return { next: { newsId: c.newsId, headline: c.headline, summary: c.summary || '', facts: c.facts || '', driver: c.driver, team: c.team || null, prio: c.prio, imagePrompt: c.imagePrompt, status: 'candidate', ts: Date.now() }, out: true };
   });
   if (top && c.prio >= IMAGE.HIGH_PRIO) {
     const job = generateCover(env, db, c.date).catch(e => console.error('Titelblatt:', e.message || e));
@@ -35,6 +36,25 @@ function toB64(buf) {
   const u = new Uint8Array(buf); let s = '';
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+// Bild-Prompt schreiben lassen: eine eigene, kurze KI-Anfrage nur dafür (läuft höchstens einmal pro Tag, im Hintergrund).
+// Sie bekommt Schlagzeile, Artikeltext und Fakten und muss das EREIGNIS der Meldung als Szene übersetzen. Schlägt sie fehl,
+// gilt der Entwurf aus dem Interview (c.imagePrompt) oder eine neutrale Szene mit den Teamfarben.
+const SCENE_SYSTEM = 'Du bist Bildredakteurin eines Motorsport-Magazins und schreibst einen Bild-Prompt (Englisch, 30-50 Wörter) für ein KI-Bildmodell. ' +
+  'Das Titelbild muss das konkrete Ereignis der Schlagzeile zeigen, sodass man ohne Text erkennt, worum es geht. Regeln: ' +
+  '1) Nenne das Hauptmotiv zuerst. 2) Übersetze das Ereignis in eine Szene: Duell, Streit oder Stichelei = zwei Rennwagen Rad an Rad in den Teamfarben der beiden Beteiligten; ' +
+  'Sieg = Siegerauto im Parc fermé mit Pokal und Konfetti; Ausfall oder Unfall = qualmendes Auto im Kiesbett vor Reifenstapeln; Strafe = Wagen auf der Streckenbegrenzung, Kommissare am Rand; ' +
+  'Aufholjagd = Auto überholt in einer Kurve; Versprechen oder Ausrede = einsames Auto in der geöffneten Garage. ' +
+  '3) Nenne Teamfarben der Autos und die Strecke (typisches Umfeld, Wetter nur wenn es passt). ' +
+  '4) Keine Fahrernamen, kein Text, keine Zahlen, keine Logos, keine erkennbaren Gesichter (Fahrer nur mit Helm oder gar nicht). Antworte NUR mit dem Prompt.';
+async function scenePrompt(env, c) {
+  const fallback = String(c.imagePrompt || '').trim() || 'A Formula 1 car on a racetrack at dusk, dramatic light';
+  try {
+    const out = String(await gemini(env, SCENE_SYSTEM, [{ role: 'user', parts: [{ text:
+      `SCHLAGZEILE: ${c.headline}\nARTIKEL: ${c.summary || '-'}\nFAKTEN: ${c.facts || '-'}\nENTWURF AUS DEM INTERVIEW: ${c.imagePrompt || '-'}` }] }], false, 0.7)).replace(/["`]/g, '').trim();
+    return out.length >= 30 && out.length <= 600 ? out : fallback;
+  } catch (e) { console.error('Bild-Prompt:', e.message || e); return fallback; }
 }
 
 // Bild erzeugen. Flux liefert { image: base64 }, Stable-Diffusion-Modelle liefern die Bild-Bytes direkt.
@@ -58,7 +78,9 @@ export async function generateCover(env, db, date) {
   });
   if (!claim) return null;
   try {
-    const { b64, mime } = await runModel(env, `${claim.imagePrompt}. ${IMAGE.STYLE}`.slice(0, 2000));
+    const scene = await scenePrompt(env, claim);
+    await db.mutate(`press/cover/${date}`, cur => ({ next: { ...cur, imagePromptFinal: scene }, out: true })); // zum Nachlesen: was wurde dem Bildmodell wirklich geschickt?
+    const { b64, mime } = await runModel(env, `${scene}. ${IMAGE.STYLE}`.slice(0, 2000));
     await db.put(`press/coverImages/${date}`, { b64, mime, ts: Date.now() });
     const url = `${String(env.PUBLIC_URL || '').replace(/\/$/, '')}/cover/${date}`;
     await db.mutate(`press/cover/${date}`, cur => ({ next: { ...cur, status: 'done', imageUrl: url, generatedAt: Date.now(), model: IMAGE.MODEL }, out: true }));

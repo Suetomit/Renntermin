@@ -18,7 +18,7 @@
 //   press/session/<Fahrer>   Stand des laufenden Interviews { id, turn, topicTurns, cur, done[], ended, state, lastTs, ... }
 //   press/chats/<Fahrer>     Verlauf; jede Nachricht trägt sid = Interview-ID (Lätti sieht nur Nachrichten des laufenden Interviews)
 //   press/news               Schlagzeilen (source: 'interview-wrap', mit prio)
-import { PERSONA, INTERVIEW, SCORE_SCHEMA, SCORE_HELP, CHAT_Q } from '../config.js';
+import { PERSONA, INTERVIEW, SCORE_SCHEMA, SCORE_HELP, CHAT_Q, TEAM_COLORS } from '../config.js';
 import { gemini, analyze } from '../lib/gemini.js';
 import { berlinNow } from '../lib/time.js';
 import { context, updateProfile, evaluateAnswer } from './press.js';
@@ -42,16 +42,19 @@ function allowedStates(S, cur, next, opener) {
   return a;
 }
 
-function systemPrompt({ d, dossier, ctx, S, cur, next, allowed, opener, others }) {
+function systemPrompt({ d, dossier, ctx, S, cur, next, allowed, opener, others, scene }) {
   return `${PERSONA}\n` +
     `Du führst gerade ein Interview mit ${d}. DU bestimmst das Thema, nicht der Fahrer. Schweift er ab oder macht Smalltalk, geh in einem Satz darüber hinweg und kehr zum Thema zurück.\n` +
     `DOSSIER (JSON; nur das gilt als Fakt, erfinde nichts dazu): ${JSON.stringify(dossier)}\n` +
     `ZUSATZKONTEXT (Profil, News, Rivalitäten):\n${ctx}\n` +
+    `BILDFAKTEN (nur für image_prompt): ${scene}\n` +
     `STAND: Antworten des Fahrers bisher: ${S.turn}. Antworten zum aktuellen Thema: ${S.topicTurns}.\n` +
     `AKTUELLES THEMA: ${cur ? cur.text : 'keines mehr'}\n` +
     `NÄCHSTES THEMA: ${next ? next.text : 'keines mehr'}\n` +
     (opener ? 'DIES IST DIE ERÖFFNUNG: Steig ohne Begrüßung direkt in das AKTUELLE THEMA ein.\n' : '') +
     `ERLAUBTE ZUSTÄNDE FÜR DIESE ANTWORT: ${allowed.join(' | ')}\n${allowed.map(s => '- ' + STATE_HELP[s]).join('\n')}\n` +
+    'FORM UND VERGLEICHE: Aussagen über Form, Trend ("zuletzt", "in letzter Zeit"), Saisonverlauf oder den Vergleich zweier Fahrer belegst du NUR mit season, season_form und head_to_head aus dem Dossier und nennst die Zahl. ' +
+    'Ein einzelnes Rennen ist kein Trend: Beziehst du dich auf ein Rennen, nenne es beim Namen der Strecke. Steht etwas nicht im Dossier, behauptest du es nicht.\n' +
     'REGELN FÜR "message": maximal 2-3 präzise Sätze plus höchstens EINE Frage, auf Deutsch, ohne Empathie-Floskeln, ohne Lob, ohne Begrüßung. ' +
     'Steht bei einer Stichelei als Absender "anonym", nenne niemals einen Absender.\n' +
     'Antworte NUR mit diesem JSON (alle Schlüssel immer vorhanden, nicht Zutreffendes = null):\n' +
@@ -60,7 +63,9 @@ function systemPrompt({ d, dossier, ctx, S, cur, next, allowed, opener, others }
     `"new_beef_hook":null oder {"target_driver":"<Vorname exakt aus: ${others.join(', ')}>","hook":"die Spitze/Behauptung von ${d} über diesen Fahrer als Aussage, ohne Quellenangabe, max. 25 Wörter (nur bei einer spielerischen, harmlosen Stichelei; bei ernsten Beleidigungen, Privatem oder Gesundheit null)"},` +
     '"headline":null oder (nur bei WRAP) "Schlagzeile, max. 12 Wörter, zugespitzt, aber durch das Gesagte belegt",' +
     '"summary":null oder (nur bei WRAP) "Artikeltext, max. 50 Wörter, nur Gesagtes, keine anonymen Quellen",' +
-    '"image_prompt":null oder (nur bei WRAP) "kurzer englischer Bild-Prompt für eine Szene zur Schlagzeile: Teamfarbe, Helm, Boxengasse oder Wetter, Editorial-Stil, ohne Text, ohne Logos, ohne echte Gesichter"}';
+    '"image_prompt":null oder (nur bei WRAP) "englischer Bild-Prompt, 25-45 Wörter: EIN konkretes Motiv, das das Ereignis der Schlagzeile zeigt (nicht nur Stimmung wie Helm oder Boxengasse). ' +
+    'Duell oder Streit: zwei Rennwagen Rad an Rad in den Teamfarben der beiden; Sieg: Siegerauto mit Pokal und Konfetti; Ausfall: qualmendes Auto im Kiesbett; Strafe: Wagen über der Streckengrenze, Kommissare im Hintergrund. ' +
+    'Nenne Teamfarben und Strecke (siehe BILDFAKTEN). Keine Namen, kein Text, keine Logos, keine Gesichter"}';
 }
 
 const parseOut = out => { try { return JSON.parse(String(out).replace(/```json|```/g, '').trim()); } catch (e) { return null; } };
@@ -70,6 +75,13 @@ function problem(j, allowed) {
   if (!String(j.message || '').trim()) return 'message fehlt';
   if (j.state === 'WRAP' && (!String(j.headline || '').trim() || !String(j.image_prompt || '').trim())) return 'bei WRAP fehlen headline oder image_prompt';
   return null;
+}
+
+// Fakten für das Titelblatt: Strecke und Teamfarben aller Menschen (damit das Bild zur Meldung passt)
+function sceneFacts(d, dossier, teams) {
+  const col = t => TEAM_COLORS[t] || 'dark green';
+  const lr = dossier.latest_race;
+  return `Strecke: ${lr ? lr.track : 'unbekannt'}. Teamfarben der Autos: ` + Object.entries(teams || {}).map(([h, t]) => `${h} = ${col(t)}`).join('; ') + '.';
 }
 
 // Wichtigkeit einer Interview-Schlagzeile (0-10), nach festen Regeln statt nach Gefühl der KI (Gewichte: INTERVIEW.PRIO)
@@ -101,7 +113,7 @@ export async function chat(env, db, d, b, ctx) {
   const priv = /^\s*(\/privat|privat:)/i.test(raw); // "privat: ..." -> nichts davon wird gemerkt oder veröffentlicht
   const now = Date.now();
   const [dos, S0, ctxText] = await Promise.all([buildDossier(db, d), db.get(`press/session/${d}`), context(db, d)]);
-  const { dossier, agenda: agenda0, team, humansMap } = dos;
+  const { dossier, agenda: agenda0, team, humansMap, teams } = dos;
   const others = Object.keys(humansMap).filter(k => k !== d);
 
   // ---- Sitzung: neues Interview oder weiter im laufenden ----
@@ -127,7 +139,7 @@ export async function chat(env, db, d, b, ctx) {
   const contents = hist.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
   if (contents.length && contents[0].role === 'model') contents.unshift({ role: 'user', parts: [{ text: '[Interview beginnt]' }] });
   contents.push({ role: 'user', parts: [{ text: raw || '[INTERVIEW-START] Eröffne das Interview.' }] });
-  const system = systemPrompt({ d, dossier, ctx: ctxText, S, cur, next, allowed, opener, others });
+  const system = systemPrompt({ d, dossier, ctx: ctxText, S, cur, next, allowed, opener, others, scene: sceneFacts(d, dossier, teams) });
 
   let out = await gemini(env, system, contents, true, 0.6), j = parseOut(out), why = problem(j, allowed);
   if (why) { // einmal mit Korrekturhinweis wiederholen
@@ -171,7 +183,7 @@ export async function chat(env, db, d, b, ctx) {
     const title = String(j.headline).trim().slice(0, 120), prio = prioOf(S, dossier.latest_race);
     const res = await db.post('press/news', { title, text: String(j.summary || reply).slice(0, 700), author: 'Lätti', source: 'interview-wrap', driver: d, prio, ts: now });
     publishedTitle = title;
-    try { await queueCover(env, db, ctx, { date: berlinNow().date, newsId: res.name, headline: title, driver: d, team, prio, imagePrompt: String(j.image_prompt || '').slice(0, 400) }); }
+    try { await queueCover(env, db, ctx, { date: berlinNow().date, newsId: res.name, headline: title, driver: d, team, prio, imagePrompt: String(j.image_prompt || '').slice(0, 400), summary: String(j.summary || reply).slice(0, 400), facts: sceneFacts(d, dossier, teams) }); }
     catch (e) { console.error('Titelblatt vormerken:', e.message || e); }
   }
 

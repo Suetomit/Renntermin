@@ -1,5 +1,5 @@
 // =====================================================================================
-// routes/quiz.js - Liga-Tagesquiz: /quiz (mit 10-Sekunden-Timer)
+// routes/quiz.js - Liga-Tagesquiz: /quiz (mit Timer: 10 Sekunden, bei Presse-Fragen 20)
 // =====================================================================================
 // Aufgerufen vom Garten-Modul (Tab "Quiz"). Aktionen: prepare, start, answer.
 // Fragen und Lösungen liegen NUR verschlüsselt in Firebase (press/daily/<Datum>/quiz),
@@ -11,9 +11,13 @@ import { hashStr, seededShuffle } from '../lib/util.js';
 
 // ---------- Liga-Tagesquiz: bis zu 3 Fragen pro Tag, nur aus Ligadaten (Rennen, Presse, Rivalitäten, Archiv) ----------
 // Fragen und Lösungen liegen nur verschlüsselt in Firebase (press/daily/<Datum>/quiz = { count, enc }).
-// Der Worker liefert eine Frage erst aus, wenn der Fahrer sie "aufdeckt" (Start), und wertet nur Antworten innerhalb von 10 Sekunden (+ Toleranz für die Netzlaufzeit).
+// Der Worker liefert eine Frage erst aus, wenn der Fahrer sie "aufdeckt" (Start), und wertet nur Antworten innerhalb der Zeit der jeweiligen Frage (+ Toleranz für die Netzlaufzeit).
 const QUIZ_PAY = 5, QUIZ_BONUS = 5, QUIZ_COUNT = 3;
-const QUIZ_VER = 2, QUIZ_LIMIT_MS = 10000, QUIZ_GRACE_MS = 2500, QUIZ_MIN_AGE_MS = 3 * 86400000; // Zitate/Storys erst nach 3 Tagen als Frage
+// Zeit pro Frage in Sekunden. Fragen mit längerem Text (Presse-Meldungen) bekommen mehr Zeit, Ergebnis-Fragen (Sieger, schnellste Runde, Pole ...) bleiben bei 10.
+// Schlüssel = Fragen-Art (t) aus leagueQuestions: race, table, pit, rec, talk, news, newsWho, riv.  Ergänze hier z.B. talk: 20, wenn auch die Interview-Zitate länger dauern sollen.
+const QUIZ_SECONDS = { news: 20, newsWho: 20 }, QUIZ_DEFAULT_S = 10;
+const limMs = it => ((it && it.lim) || QUIZ_DEFAULT_S) * 1000; // Fragen eines schon angelegten Tagesquiz ohne "lim" behalten ihre 10 Sekunden
+const QUIZ_VER = 2, QUIZ_GRACE_MS = 2500, QUIZ_MIN_AGE_MS = 3 * 86400000; // Zitate/Storys erst nach 3 Tagen als Frage
 
 
 // ---------- Quiz-Verschlüsselung (AES-GCM, Schlüssel: QUIZ_KEY, sonst CASINO_KEY, sonst LOTTO_KEY) ----------
@@ -129,7 +133,7 @@ async function leagueQuestions(db, seed, want) {
   const fr = shuffled.filter(c => !used[hk(c)]), st = shuffled.filter(c => used[hk(c)]), picked = [], seen = new Set();
   const take = (list, byType) => { for (const c of list) { if (picked.length >= want) return; if (picked.includes(c) || (byType && seen.has(c.t))) continue; picked.push(c); seen.add(c.t); } };
   take(fr, true); take(fr, false); take(st, true); take(st, false);
-  return picked.map(c => ({ q: c.q, a: c.a, opts: c.opts, h: hk(c) }));
+  return picked.map(c => ({ q: c.q, a: c.a, opts: c.opts, h: hk(c), lim: QUIZ_SECONDS[c.t] || QUIZ_DEFAULT_S }));
 }
 
 // Legt die Fragen des Tages einmal an. In Firebase steht nur { count, enc } (verschlüsselt), keine Frage und keine Lösung im Klartext.
@@ -137,7 +141,8 @@ export async function ensureQuiz(env, db, date) {
   const ex = await db.get(`press/daily/${date}/quiz`);
   if (ex && ex.enc) return ex;                       // ein altes Quiz im Klartext (ohne enc) wird dabei ersetzt
   const items = await leagueQuestions(db, hashStr(date), QUIZ_COUNT); // Fehler nicht verschlucken, sonst würde ein leeres Quiz für den ganzen Tag gespeichert
-  const qz = { v: QUIZ_VER, count: items.length, enc: await qSeal(env, items, `quiz|${date}`), ts: Date.now() };
+  // lim = Sekunden je Frage, bewusst unverschlüsselt: das Frontend braucht sie für Anzeige und Balken, verrät aber nichts über Frage oder Antwort
+  const qz = { v: QUIZ_VER, count: items.length, lim: items.map(i => i.lim), enc: await qSeal(env, items, `quiz|${date}`), ts: Date.now() };
   const res = await db.mutate(`press/daily/${date}/quiz`, cur => (cur && cur.enc ? { next: cur, out: cur } : { next: qz, out: qz }));
   if (res === qz && items.length) { // nur der Request, der das Quiz angelegt hat, merkt sich die Fragen (Wiederholungssperre)
     try {
@@ -177,12 +182,12 @@ export async function quiz(env, db, d, b) {
       if (st.r[key]) throw new Error('Diese Frage hast du heute schon beantwortet.');
       for (let j = 0; j < i; j++) { // nur die nächste Frage ist startbar
         const kj = 'q' + j;
-        if (!st.r[kj] && !(st.s[kj] && now > st.s[kj] + QUIZ_LIMIT_MS + QUIZ_GRACE_MS)) throw new Error('Beantworte zuerst die vorherige Frage.');
+        if (!st.r[kj] && !(st.s[kj] && now > st.s[kj] + limMs(items[j]) + QUIZ_GRACE_MS)) throw new Error('Beantworte zuerst die vorherige Frage.');
       }
       if (!st.s[key]) st.s[key] = now;                   // bleibt bei erneutem Aufdecken (Neuladen) unverändert
-      if (now > st.s[key] + QUIZ_LIMIT_MS + QUIZ_GRACE_MS) { st.r[key] = { ok: false, to: true }; return { next: g, out: { expired: true } }; }
+      if (now > st.s[key] + limMs(item) + QUIZ_GRACE_MS) { st.r[key] = { ok: false, to: true }; return { next: g, out: { expired: true } }; }
       // Antworten pro Fahrer anders mischen: "ich nehme die zweite" hilft niemandem
-      return { next: g, out: { q: item.q, opts: seededShuffle(item.opts, hashStr(date + d) + i * 13), startTs: st.s[key], now, limit: QUIZ_LIMIT_MS / 1000 } };
+      return { next: g, out: { q: item.q, opts: seededShuffle(item.opts, hashStr(date + d) + i * 13), startTs: st.s[key], now, limit: limMs(item) / 1000 } };
     });
   }
 
@@ -192,7 +197,7 @@ export async function quiz(env, db, d, b) {
     const st = g.quiz, now = Date.now();
     if (st.r[key]) throw new Error('Diese Frage hast du heute schon beantwortet.');
     if (!st.s[key]) throw new Error('Decke die Frage zuerst auf.');
-    const late = b.timeout === true || now > st.s[key] + QUIZ_LIMIT_MS + QUIZ_GRACE_MS; // der Server entscheidet, der Countdown im Browser ist nur Anzeige
+    const late = b.timeout === true || now > st.s[key] + limMs(item) + QUIZ_GRACE_MS; // der Server entscheidet, der Countdown im Browser ist nur Anzeige
     if (!late && !item.opts.includes(pick)) throw new Error('Ungültige Antwort.');
     const ok = !late && pick === item.a;
     st.r[key] = late ? { ok: false, to: true } : { ok };

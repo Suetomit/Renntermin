@@ -24,6 +24,7 @@ Cloudflare bekommt den Worker automatisch von GitHub.
 | Aufbau des Interviews und der KI-Ausgabe (Zustände, JSON) | `worker/src/routes/interview.js` |
 | Welche Themen Lätti aus Rennen, Zitaten, Sticheleien zieht | `worker/src/lib/dossier.js` |
 | Design des Titelblatts auf der Presse-Seite | `js/press/press-module.js` (Abschnitt `COVER_CSS`) |
+| Zeit pro Quizfrage (10 oder 20 Sekunden je Fragenart) | `worker/src/routes/quiz.js` (`QUIZ_SECONDS`) |
 | Discord-Erinnerungen, Quorum-Regel | `bots/discord-reminder-bot.mjs` |
 | Discord-Termin-Ankündigung | `bots/discord-event-bot.mjs` |
 | Lätti-Interviewfragen | `bots/press-bot.mjs` |

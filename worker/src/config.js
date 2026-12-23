@@ -40,7 +40,7 @@ export const PERSONA = `Du bist Lätti, Motorsport-Journalistin im Fahrerlager d
   `Du arbeitest wie eine professionelle, analytische und distanzierte Rennreporterin: sachlich, trocken, präzise, hartnäckig. ` +
   `Kein Smalltalk, keine Floskeln, keine Empathie-Floskeln (kein "Danke für deine Offenheit", kein "Das tut mir leid"), kein Lob-Geschwafel, keine Emojis. ` +
   `Du bist nicht der Kumpel der Fahrer: Du duzt sie, bleibst aber kühl und belegst Nachfragen mit einem Datenpunkt oder einem wörtlichen Zitat. ` +
-  `Du erfindest keine Rennfakten, die nicht im Kontext stehen. Du bist eine KI-Figur; wenn jemand direkt danach fragt, bestätige das in einem Halbsatz und mach weiter.`;
+  `Du erfindest keine Rennfakten, die nicht im Kontext stehen. Behaupte keine Trends ("zuletzt", "in letzter Zeit", "immer", "nie") ohne Zahlen aus dem Kontext: Ein einzelnes Rennen ist kein Trend. Du bist eine KI-Figur; wenn jemand direkt danach fragt, bestätige das in einem Halbsatz und mach weiter.`;
 
 // ---------- Interview-Steuerung (Lätti führt das Gespräch) ----------
 // Ein Interview ist eine "Sitzung" (press/session/<Fahrer>). Die Zähler hier bestimmen, welche Zustände Lätti in welcher Antwort wählen darf.
@@ -64,9 +64,12 @@ export const IMAGE = {
   HIGH_PRIO: 7,     // ab dieser Priorität wird das Bild sofort erzeugt (sonst beim täglichen Check)
   DAILY_HOUR: 21,   // täglicher Check ab 21 Uhr Berliner Zeit
   KEEP: 14,         // so viele Titelblatt-Bilder bleiben in Firebase gespeichert
-  STYLE: 'Editorial motorsport magazine cover photograph, wide cinematic composition with the subject centered, dramatic lighting, shallow depth of field, ' +
-    'no text, no letters, no numbers, no logos, no watermark, no recognizable faces, no people close-up.',
+  // Kurz halten: Je länger der Stil-Teil, desto weniger Gewicht hat das eigentliche Motiv beim Bildmodell.
+  STYLE: 'Photorealistic editorial motorsport photograph, dramatic light, wide cinematic composition. No text, no letters, no numbers, no logos, no faces.',
 };
+// Teamfarben als englische Farbwörter für den Bild-Prompt (Schlüssel = Teamname wie im Fahrer-Roster)
+export const TEAM_COLORS = { 'Ferrari': 'red', 'McLaren': 'papaya orange', 'Red Bull': 'dark navy blue', 'Mercedes-AMG Petronas': 'silver and teal', 'Aston Martin': 'british racing green',
+  'Alpine': 'blue and pink', 'Williams': 'light blue', 'Visa Cash App RB': 'blue and white', 'Kick Sauber': 'neon green and black', 'Haas': 'white and grey' };
 // Muss exakt mit "crons" in worker/wrangler.jsonc übereinstimmen: der tägliche Titelblatt-Check (19:20 und 20:20 UTC, ab 21 Uhr Berlin greift er)
 export const DAILY_CRON = '20 19,20 * * *';
 

@@ -20,8 +20,8 @@ const STAGE_FROM = [0, 2, 4, 7, 14];
 const stageOf = s => STAGE_FROM.filter(t => s >= t).length - 1;
 const payFor = (stage, slot) => (slot === 'am' ? 20 + 10 * stage : 10 + 5 * stage);
 
-// Quiz: 10 Sekunden pro Frage. Der Worker entscheidet, der Countdown hier ist nur Anzeige.
-const QUIZ_VER = 2, QZ_LIMIT = 10, QZ_LATE = 12500;
+// Quiz: 10 Sekunden pro Frage, bei Presse-Fragen 20 (festgelegt im Worker, steht als lim je Frage in press/daily/<Datum>/quiz). Der Worker entscheidet, der Countdown hier ist nur Anzeige.
+const QUIZ_VER = 2, QZ_GRACE = 2500, QZ_DEFAULT = 10;
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const hourNow = () => parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: 'numeric', hourCycle: 'h23' }).format(new Date()), 10);
@@ -221,6 +221,8 @@ function init() {
 
   // ---------- Liga-Quiz: Fragen kommen erst beim Aufdecken vom Worker, pro Frage 10 Sekunden ----------
   const quizCount = () => (S.daily && S.daily.quiz && S.daily.quiz.count) || 0;
+  // Sekunden für Frage i (ältere Tagesquiz ohne lim: 10)
+  const qzLim = i => { const l = S.daily && S.daily.quiz && S.daily.quiz.lim; return (l && l[i]) || QZ_DEFAULT; };
 
   function quizHtml() {
     if (!S.login) return loginHtml();
@@ -231,12 +233,12 @@ function init() {
     const m = me(), now = Date.now(), idx = Array.from({ length: n }, (_, i) => i);
     // Ergebnis je Frage: gespeicherter Stand (nur ok/to) plus Sitzungsstand (mit richtiger Antwort, geht beim Neuladen verloren)
     const res = i => { const a = m.quiz['q' + i], b = QZ[i] && QZ[i].res; return a || b ? { ...(a || {}), ...(b || {}) } : null; };
-    const lateStart = i => { const s = m.quizS['q' + i]; return !!s && now > s + QZ_LATE; };
+    const lateStart = i => { const s = m.quizS['q' + i]; return !!s && now > s + qzLim(i) * 1000 + QZ_GRACE; };
     const over = i => !!res(i) || lateStart(i) || !!(QZ[i] && QZ[i].opts && QZ[i].deadline <= now);
     const right = idx.filter(i => res(i) && res(i).ok).length;
     const head = idx.every(over)
       ? `<div class="note gold">Heute ${right} von ${n} richtig${n > 1 && right === n ? ', Bonus kassiert! 🎉' : '.'} Morgen gibt es neue Fragen.</div>`
-      : `<div style="font-size:0.8rem;color:var(--m);margin-bottom:4px;">${n} Frage${n === 1 ? '' : 'n'} aus unserer Liga (Rennen, Presse, Rivalitäten). Sobald du eine Frage aufdeckst, hast du ${QZ_LIMIT} Sekunden, auch nach einem Neuladen läuft die Zeit weiter. 5 Punkte pro richtiger Antwort${n > 1 ? `, 5 Bonuspunkte bei ${n} von ${n}` : ''}.</div>`;
+      : `<div style="font-size:0.8rem;color:var(--m);margin-bottom:4px;">${n} Frage${n === 1 ? '' : 'n'} aus unserer Liga (Rennen, Presse, Rivalitäten). Sobald du eine Frage aufdeckst, hast du ${idx.some(i => qzLim(i) !== QZ_DEFAULT) ? '10 Sekunden (bei Presse-Fragen 20)' : QZ_DEFAULT + ' Sekunden'}, auch nach einem Neuladen läuft die Zeit weiter. 5 Punkte pro richtiger Antwort${n > 1 ? `, 5 Bonuspunkte bei ${n} von ${n}` : ''}.</div>`;
     return loginHtml() + head + idx.map(i => {
       const r = res(i), mem = QZ[i], run = !!(mem && mem.opts && !mem.res && mem.deadline > now);
       const to = !!r && (r.to || r.timeout) || (!r && over(i));
@@ -248,13 +250,13 @@ function init() {
       } else if (run) {
         body = `<div style="font-weight:700;margin-bottom:8px;">${esc(mem.q)}</div>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-            <div style="flex:1;height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;"><div id="qzBar" style="width:${Math.max(0, (mem.deadline - now) / (QZ_LIMIT * 10))}%;height:100%;background:var(--y);"></div></div>
+            <div style="flex:1;height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;"><div id="qzBar" data-i="${i}" style="width:${Math.max(0, (mem.deadline - now) / (qzLim(i) * 10))}%;height:100%;background:var(--y);"></div></div>
             <b id="qzCd" data-d="${mem.deadline}" style="color:var(--y);min-width:48px;text-align:right;">${Math.max(0, Math.ceil((mem.deadline - now) / 1000))} Sek</b></div>`
           + mem.opts.map((o, k) => `<button class="btn ghost" style="margin-top:6px;text-align:left;" ${S.pending ? 'disabled' : ''} data-act="answer" data-i="${i}" data-o="${k}">${esc(o)}</button>`).join('');
       } else {
         const prevOk = i === 0 || over(i - 1), started = !!m.quizS['q' + i];
         body = prevOk
-          ? `<button class="btn ghost" style="margin-top:0;" ${S.pending ? 'disabled' : ''} data-act="qstart" data-i="${i}">${started ? 'Weiter mit dieser Frage (Timer läuft schon)' : `Frage ${i + 1} aufdecken (${QZ_LIMIT} Sekunden)`}</button>`
+          ? `<button class="btn ghost" style="margin-top:0;" ${S.pending ? 'disabled' : ''} data-act="qstart" data-i="${i}">${started ? 'Weiter mit dieser Frage (Timer läuft schon)' : `Frage ${i + 1} aufdecken (${qzLim(i)} Sekunden)`}</button>`
           : '<div style="color:var(--m);font-size:0.8rem;">Erst die vorherige Frage beantworten.</div>';
       }
       return `<div class="slot-card" style="margin-top:8px;"><div style="font-weight:800;font-size:0.72rem;color:var(--m);margin-bottom:6px;">FRAGE ${i + 1} VON ${n}</div>${body}</div>`;
@@ -269,7 +271,7 @@ function init() {
     for (let i = 0; i < n; i++) {
       const mem = QZ[i], s = m.quizS['q' + i];
       if (m.quiz['q' + i] || (mem && mem.res) || qzSent.has(i)) continue;
-      const late = (mem && mem.opts && mem.deadline + 500 < now) || (!mem && s && now > s + QZ_LATE);
+      const late = (mem && mem.opts && mem.deadline + 500 < now) || (!mem && s && now > s + qzLim(i) * 1000 + QZ_GRACE);
       if (!late) continue;
       qzSent.add(i);
       api('quiz', { action: 'answer', index: i, answer: '', timeout: true }).then(j => {
@@ -285,7 +287,7 @@ function init() {
     if (el) {
       const left = +el.dataset.d - Date.now();
       el.textContent = Math.max(0, Math.ceil(left / 1000)) + ' Sek';
-      const bar = document.getElementById('qzBar'); if (bar) bar.style.width = Math.max(0, left / (QZ_LIMIT * 10)) + '%';
+      const bar = document.getElementById('qzBar'); if (bar) bar.style.width = Math.max(0, left / (qzLim(+bar.dataset.i) * 10)) + '%';
       if (left <= 0) render();
     }
     qzSweep();
