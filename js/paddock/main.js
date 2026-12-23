@@ -1,6 +1,8 @@
 // Router der Beta. Er bedient die alten Module nur über deren eigene Knöpfe, ohne sie zu ändern.
 import { STATIONS, icon } from './stations.js';
 import './hud.js';
+import './badges.js';
+import { einlauf } from './laetti.js';
 const $ = id => document.getElementById(id);
 $('pdBridge').innerHTML = [...new Set(STATIONS.flatMap(s => s.views.map(v => v[1])))].map(v => `<button data-a="go" data-v="${v}"></button>`).join('');
 const btn = s => `<button data-pd="${s.id}">${icon(s)}<span>${s.label}</span></button>`;
@@ -10,6 +12,7 @@ $('pdMap').innerHTML = STATIONS.slice(1).map(btn).join('');
 function show() {
   const [id, i = 0] = location.hash.slice(1).split('/');
   const s = STATIONS.find(x => x.id === id) || STATIONS[0], [, view, tab] = s.views[i] || s.views[0];
+  if (s.id === 'presse') einlauf(true);
   document.body.dataset.mode = s.mode;
   $('pdStage').style.background = s.backdrop || '';
   $('pdBridge').querySelector(`[data-v="${view}"]`).click();

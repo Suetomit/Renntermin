@@ -19,15 +19,27 @@ const P = {
 // Die Module zeichnen sich per innerHTML neu, deshalb beobachten und jedes Mal nachbessern
 for (const id of ['gardenModule', 'pressModule']) {
   const root = document.getElementById(id);
-  new MutationObserver(() => root.querySelectorAll('[data-act=tab],[data-act=cardsTab],.card-title>span:first-child').forEach(b => {
+  new MutationObserver(() => { root.querySelectorAll('[data-act=tab],[data-act=cardsTab],.card-title>span:first-child').forEach(b => {
     if (b.dataset.pdi) return;
     b.dataset.pdi = 1;
     const t = b.firstChild;
     if (t?.nodeType === 3) t.nodeValue = t.nodeValue.replace(/^[^\p{L}]+/u, '');
     if (P[b.dataset.tab]) b.insertAdjacentHTML('afterbegin', icon({ icon: P[b.dataset.tab] }));
-  })).observe(root, { childList: true, subtree: true });
+  });
+    if (id === 'gardenModule') umzug(root);
+  }).observe(root, { childList: true, subtree: true });
 }
 
 const read = () => { try { return localStorage.getItem('pressLogin'); } catch (e) { return null; } };
 let last = read();
 setInterval(() => { if (read() !== last) { last = read(); window.dispatchEvent(new Event('gc:login')); } }, 700);
+
+// Klatsch, Gurken-Liga und VIP zeichnet weiter das Garten-Modul. Hier bekommen sie nur ihre eigene Überschrift.
+function umzug(root) {
+  const h = location.hash, klatsch = h === '#presse/1';
+  const name = klatsch ? 'Tagesklatsch' : h === '#daten/2' ? 'Gurken-Liga' : h.startsWith('#vip') ? 'VIP-Lounge' : '';
+  const t = root.querySelector('.card-title>span');
+  if (name && t && t.textContent !== name) t.textContent = name;
+  // Leerzustand: noch kein Klatsch (keine Meldungs-Kästen), dann den Weg in den Garten anbieten
+  if (klatsch && !root.querySelector('.note') && !root.querySelector('#pdWater')) root.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="pdWater" data-pd="garten">Zum Gurkengarten</button>');
+}

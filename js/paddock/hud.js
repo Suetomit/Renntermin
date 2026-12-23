@@ -3,7 +3,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { FIREBASE_CONFIG } from '../config.js';
 import { get, set } from './settings.js';
-const db = getDatabase(initializeApp(FIREBASE_CONFIG, 'paddock'));
+export const db = getDatabase(initializeApp(FIREBASE_CONFIG, 'paddock'));
 let garden = {}, live = false, last = '';
 function draw() {
   let n = '';
