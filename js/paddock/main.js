@@ -1,10 +1,10 @@
 // Router der Beta. Er bedient die alten Module nur über deren eigene Knöpfe, ohne sie zu ändern.
-import { STATIONS, icon } from './stations.js?v=11';
-import './hud.js?v=11';
-import { karte } from './map.js?v=11';
-import './badges.js?v=11';
-import './login.js?v=11';
-import { einlauf } from './laetti.js?v=11';
+import { STATIONS, icon } from './stations.js?v=12';
+import './hud.js?v=12';
+import { karte } from './map.js?v=12';
+import './badges.js?v=12';
+import './login.js?v=12';
+import { einlauf } from './laetti.js?v=12';
 const $ = id => document.getElementById(id);
 $('pdBridge').innerHTML = [...new Set(STATIONS.flatMap(s => s.views.map(v => v[1])))].map(v => `<button data-a="go" data-v="${v}"></button>`).join('');
 const btn = s => `<button data-pd="${s.id}">${icon(s)}<span>${s.label}</span></button>`;

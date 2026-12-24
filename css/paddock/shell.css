@@ -59,11 +59,6 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #v-wertung .card[style*=overflow]{max-height:calc(100dvh - 240px);overflow:auto}
 #v-wertung .tbl thead th{position:sticky;top:0;z-index:2;background:#16271e}
 #v-wertung .tbl thead th:first-child{z-index:3}
-/* Figuren auf der Karte */
-.pd-geh{position:absolute;width:1.1%;aspect-ratio:1/2;background:#e8e3d3;border-radius:45% 45% 20% 20%;pointer-events:none;animation:pd-weg 14s linear infinite alternate}
-.pd-geh::before{content:"";position:absolute;left:15%;bottom:92%;width:70%;aspect-ratio:1;border-radius:50%;background:#d9a77c}
-.g1{--x1:44%;--y1:53%;--x2:62%;--y2:46%}.g2{--x1:66%;--y1:48%;--x2:80%;--y2:43%;background:#e10600;animation-duration:11s}.g3{--x1:68%;--y1:60%;--x2:72%;--y2:82%;background:#ffd23f;animation-duration:17s}
-@keyframes pd-weg{from{left:var(--x1);top:var(--y1)}to{left:var(--x2);top:var(--y2)}}
 /* Pressekonferenz */
 #pdEinlauf{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#07090d;cursor:pointer}
 #pdEinlauf svg{width:min(96vw,640px);max-height:65vh}
@@ -72,8 +67,6 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 @keyframes pd-setz{0%{transform:translate(-190px,-22px)}70%{transform:translate(0,-22px)}100%{transform:none}}
 .pd-blitz{opacity:0;animation:pd-flash .45s 2.2s 3}
 @keyframes pd-flash{50%{opacity:.9}}
-body.pd-still .pd-geh{display:none}
-@media (prefers-reduced-motion:reduce){.pd-geh{display:none}}
 /* Anmeldeseite */
 #pdLogin{position:fixed;inset:0;z-index:75;overflow:auto;display:flex;background:radial-gradient(circle at 50% 20%,#1f3a2b,#08100c 75%);padding:16px}
 #pdLogin>div{margin:auto;width:min(320px,100%);display:flex;flex-direction:column;gap:10px;text-align:center}
