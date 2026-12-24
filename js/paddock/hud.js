@@ -4,7 +4,7 @@ import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10
 import { FIREBASE_CONFIG } from '../config.js';
 import { DEF } from '../shared/constants.js';
 import { img } from '../shared/assets.js';
-import { get, set } from './settings.js?v=10';
+import { get, set } from './settings.js?v=11';
 export const db = getDatabase(initializeApp(FIREBASE_CONFIG, 'paddock'));
 export let roster = DEF;
 let garden = {}, live = false, last = '';

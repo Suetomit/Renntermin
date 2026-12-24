@@ -1,7 +1,7 @@
 // Hinweise an den Stationen. Liest nur; Gießen/Quiz/Klatsch/Karten kommen aus den roten Punkten des Garten-Moduls.
 import { ref, onValue, query, limitToLast } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-import { db } from './hud.js?v=10';
-import { get, set } from './settings.js?v=10';
+import { db } from './hud.js?v=11';
+import { get, set } from './settings.js?v=11';
 let T = null, ab = {}, news = 0, live = false;
 onValue(ref(db, 'renntermin'), s => { T = s.val() || {}; });
 onValue(ref(db, 'availabilityDeclined'), s => { ab = s.val() || {}; });
@@ -22,7 +22,7 @@ function draw() {
   const B = {
     pit: live && 'Live', leitung: terminOffen() && 'Termin offen',
     presse: news > (get('newsSeen') || 0) && 'Neue Ausgabe',
-    garten: dot('garden') ? 'Gießen fällig' : dot('quiz') && 'Quiz offen', vip: dot('cards') && 'Pack bezahlbar',
+    garten: dot('garden') ? 'Gießen fällig' : dot('quiz') && 'Quiz offen',
   };
   document.querySelectorAll('#pdMap [data-pd],#pdNav [data-pd]').forEach(b => {
     const t = B[b.dataset.pd] || '';
@@ -42,9 +42,5 @@ function draw() {
     const t = info[el.closest('[data-pd]').dataset.pd] || '';
     if (el.textContent !== t) el.textContent = t;
   });
-  // "Jetzt wichtig": auch Hinweise an Gebäuden, die gerade außerhalb des Bildschirms liegen
-  const todo = document.getElementById('pdTodo');
-  const html = Object.entries(B).filter(([, t]) => t).map(([id, t]) => `<button class="mini" data-pd="${id}">${t} ›</button>`).join('');
-  if (todo && todo.dataset.html !== html) todo.innerHTML = todo.dataset.html = html;
 }
 setInterval(draw, 700);

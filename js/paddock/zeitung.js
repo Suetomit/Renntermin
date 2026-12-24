@@ -1,7 +1,7 @@
 // Zeitung im News-Tab: Titelstory mit KI-Bild in der Mitte, außen kleine News und der Klatsch des Tages.
 // Nur lesen. press-module.js ruft window.gcZeitung auf, falls es die Funktion gibt (index.html hat sie nicht).
 import { ref, onValue } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-import { db } from './hud.js?v=10';
+import { db } from './hud.js?v=11';
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const tag = (d, o) => new Date(d).toLocaleDateString('de-DE', o);
