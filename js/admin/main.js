@@ -9,6 +9,7 @@ import { getDatabase, ref, onValue, set } from 'https://www.gstatic.com/firebase
 import * as RL from '../shared/rivalry.js';
 import { FIREBASE_CONFIG } from '../config.js';
 import { MASTER, DEF } from '../shared/constants.js';
+import * as TM from '../shared/termine.mjs';
 import { setupRacenet } from './racenet-import.js';
 import { setupPredictAdmin } from './predict-admin.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
@@ -31,7 +32,7 @@ const races = () => (cal || MASTER.map(m => m.code)).map((c, i) => ({ ...MASTER.
 function start() {
   if (started) return; started = true;
   const on = (p, f) => onValue(ref(db, p), s => { f(s.val()); paint(); }, () => { msg = 'Lesefehler bei ' + p; paint(); });
-  on('renntermin', v => S = { persons: toArr(v && v.persons), date: v && v.confirmedDate, start: v && v.confirmedStart, end: v && v.confirmedEnd });
+  on('renntermin', v => { const list = TM.liste(v); S = { persons: toArr(v && v.persons), list, date: list[0]?.date, start: list[0]?.start, end: list[0]?.end }; });
   on('raceResults', v => RR = v || {});
   on('raceStatus', v => RS = v || {});
   on('seasons', v => SA = v || {});
@@ -102,10 +103,10 @@ function secDrv() {
 
 function secTerm() {
   const today = iso(new Date()), m = {}, n = (roster || DEF).filter(d => d.human).length;
-  S.persons.forEach(p => (p.slots || []).forEach(s => { if (s.date >= today) (m[s.date] = m[s.date] || []).push(p.name); }));
+  S.persons.forEach(p => (p.slots || []).forEach(s => { if (s.date >= today) (m[s.date] = m[s.date] || []); if (!m[s.date].includes(p.name)) m[s.date].push(p.name); }));
   const ds = Object.keys(m).sort((a, b) => m[b].length - m[a].length || a.localeCompare(b));
   return `<div class="card"><h2>Renntermin</h2>
-    ${S.date ? `<div>Aktuell: <b>${fmt(S.date)}</b>, ${S.start} bis ${S.end} Uhr <button class="del" data-a="unconf">Termin aufheben</button></div>` : '<div class="sub">Kein Termin festgelegt.</div>'}
+    ${S.date ? `<div>${S.list.map(x => `<b>${fmt(x.date)}</b>, ${x.start} bis ${x.end} Uhr`).join('<br>')} <button class="del" data-a="unconf">Alle Termine aufheben</button></div>` : '<div class="sub">Kein Termin festgelegt.</div>'}
     <div class="sub" style="margin-top:12px">Tag wählen (Anzahl Zusagen in Klammern):</div>
     <div class="pick">${ds.length ? ds.map(d => `<button class="${pickD === d ? 'on' : ''}" data-a="pd" data-v="${d}">${fmt(d)} (${m[d].length}/${n})</button>`).join('') : '<span class="sub">Noch keine Einträge.</span>'}</div>
     <div class="g2"><input type="time" id="ts" value="${ts}"><input type="time" id="te" value="${te}"></div>
@@ -206,9 +207,11 @@ const A = {
   pd: t => { pickD = t.dataset.v; },
   conf: () => {
     if (!pickD) { msg = 'Bitte zuerst einen Tag wählen.'; return; }
-    return w(async () => { await set(ref(db, 'renntermin/confirmedDate'), pickD); await set(ref(db, 'renntermin/confirmedStart'), ts); await set(ref(db, 'renntermin/confirmedEnd'), te); }, 'Termin festgelegt ✓');
+    // Kommt dazu; ein Termin, der sich damit überschneidet, wird ersetzt
+    const list = (S.list || []).filter(x => !(x.date === pickD && ts < x.end && te > x.start)).concat({ date: pickD, start: ts, end: te });
+    return w(async () => { for (const [k, v] of Object.entries(TM.felder(list))) await set(ref(db, 'renntermin/' + k), v); }, 'Termin festgelegt ✓');
   },
-  unconf: () => confirm('Renntermin wirklich aufheben?') && w(async () => { for (const k of ['confirmedDate', 'confirmedStart', 'confirmedEnd']) await set(ref(db, 'renntermin/' + k), null); }, 'Termin aufgehoben ✓'),
+  unconf: () => confirm('Renntermin wirklich aufheben?') && w(async () => { for (const k of ['confirmed', 'confirmedDate', 'confirmedStart', 'confirmedEnd']) await set(ref(db, 'renntermin/' + k), null); }, 'Termin aufgehoben ✓'),
   rst: () => confirm('ALLE Verfügbarkeiten und den Termin zurücksetzen?') && w(() => set(ref(db, 'renntermin'), null), 'Zurückgesetzt ✓'),
   saveDes: () => w(() => set(ref(db, 'siteSettings'), { bg: $('ds_bg').value.trim() || null, dim: +$('ds_dim').value, accent: $('ds_acc').value }), 'Design gespeichert ✓'),
   resetDes: () => w(() => set(ref(db, 'siteSettings'), null), 'Zurückgesetzt ✓'),

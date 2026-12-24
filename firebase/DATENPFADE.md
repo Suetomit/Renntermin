@@ -5,7 +5,7 @@ Diese Liste ist aus dem Code abgeleitet. **Pfade nie umbenennen**, sonst brechen
 
 | Pfad | Schreibt | Liest |
 |---|---|---|
-| `renntermin` (`persons`, `confirmedDate`, `confirmedStart`, `confirmedEnd`) | Website, Admin, discord-reminder-bot | Website, beide Discord-Bots |
+| `renntermin` (`persons`, `confirmed` = Liste aller Termine, `confirmedDate`, `confirmedStart`, `confirmedEnd` = erster Termin) | Website, Admin, discord-reminder-bot | Website, beide Discord-Bots |
 | `availabilityDeclined/<Name>` ("Kann nicht") | Website | Website, discord-reminder-bot |
 | `reminderBot/…`, `discordBot/…` | je der eigene Bot (merkt sich seinen Stand) | derselbe Bot |
 | `raceResults/<Nr>/<Fahrer>` (`pos`, `qualGap`, `fastestLap`) | Admin (Ergebnisse, Racenet-Import) | Website, Worker, Bots |

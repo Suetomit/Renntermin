@@ -27,6 +27,7 @@
 // Es liest renntermin/ und availabilityDeclined/ aus Firebase, schreibt renntermin/confirmed* (wenn der Termin steht)
 // und reminderBot/ (sein "Gedächtnis") und schreibt nach Discord. Danach kündigt der discord-event-bot den Termin an.
 // Die Discord-IDs der Fahrer stehen in bots/lib/config.mjs.
+import { fenster, hhmm } from '../js/shared/termine.mjs';
 import { requireEnv } from './lib/env.mjs';
 import { fbGet, fbPut, fbPatch } from './lib/firebase.mjs';
 import { postMessage } from './lib/discord.mjs';
@@ -69,6 +70,7 @@ function findIntersection(list) {
 
 async function confirmRace(candidate, text) {
   await fbPatch('renntermin', {
+    confirmed: [{ date: candidate.date, start: candidate.slot.from, end: candidate.slot.to }],
     confirmedDate: candidate.date,
     confirmedStart: candidate.slot.from,
     confirmedEnd: candidate.slot.to,
@@ -104,7 +106,8 @@ async function main() {
   const today = todayBerlin();
   const byDate = {};
   withSlots.forEach(p => asArray(p.slots).forEach(s => {
-    if (s.date >= today) (byDate[s.date] = byDate[s.date] || []).push({ name: p.name, from: s.from, to: s.to });
+    // Jeder Fahrer zählt pro Tag nur einmal, auch mit zwei Zeitfenstern
+    if (s.date >= today && !(byDate[s.date] || []).some(x => x.name === p.name)) (byDate[s.date] = byDate[s.date] || []).push({ name: p.name, from: s.from, to: s.to });
   }));
 
   let best = null;
@@ -113,7 +116,8 @@ async function main() {
     const available = list.map(l => l.name);
     const missing = ALL_DRIVERS.filter(n => !available.includes(n));
     if (!missing.every(n => silent.includes(n))) continue; // jemand hat geantwortet, kann aber nicht -> keine Auto-Regel
-    const slot = findIntersection(list);
+    // längstes gemeinsames Fenster dieses Tages
+    const slot = fenster(withSlots, available).filter(w => w.date === date).map(w => ({ from: hhmm(w.from), to: hhmm(w.to), minutes: w.to - w.from })).sort((a, b) => b.minutes - a.minutes)[0];
     if (!slot || slot.minutes < MIN_RACE_MINUTES) continue;
     const cand = { date, list, missing, slot };
     if (!best || list.length > best.list.length || (list.length === best.list.length && date < best.date)) best = cand;

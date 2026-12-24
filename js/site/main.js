@@ -11,12 +11,13 @@ import * as RL from '../shared/rivalry.js';
 import { FIREBASE_CONFIG } from '../config.js';
 import { TC, F1, MASTER, HELM, DEF } from '../shared/constants.js';
 import { img } from '../shared/assets.js';
+import * as TM from '../shared/termine.mjs';
 
 const app = initializeApp(FIREBASE_CONFIG);
 const db = getDatabase(app);
 
 
-let S = { persons: [], date: null, start: null, end: null };
+let S = { persons: [], list: [], date: null, start: null, end: null };
 let RR = {}, RS = {}, TR = {}, roster = DEF, cal = null, TA = {}, openRace = null, rdFlag = false, DS = {}, DC = {}, RV = {}, RN = {};
 let view = 'home', me = '', sel = [], tm = {}, wt = 'd', sv = 'elo', msg = '', SA = {}, LT = null, rvA = '', rvB = '';
 
@@ -133,22 +134,22 @@ function crossHtml() {
 let acBusy = false;
 const asked = new Set();
 async function autoConfirm() {
-  const h = humans(); if (S.date || acBusy || h.length < 2) return;
-  const today = iso(new Date()), m = {};
-  S.persons.forEach(p => (p.slots || []).forEach(x => { if (x.date >= today) (m[x.date] = m[x.date] || {})[p.name] = x; }));
-  const mins = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
-  const hhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
-  for (const d of Object.keys(m).sort()) {
-    const sl = h.map(x => m[d][x.human]); if (sl.some(x => !x)) continue;
-    const a = Math.max(...sl.map(x => mins(x.from))), b = Math.min(...sl.map(x => mins(x.to)));
-    const dur = b - a;
-    if (dur >= 90 || (dur >= 80 && !asked.has(d) && (asked.add(d), confirm(`Für den ${fmtShort(d)} gibt es eine Zeitspanne von ${Math.floor(dur / 60)}h ${dur % 60}min (${hhmm(a)} bis ${hhmm(b)} Uhr).\nSoll der Termin bestätigt werden?`)))) {
-      acBusy = true;
-      try { await set(ref(db, 'renntermin/confirmedDate'), d); await set(ref(db, 'renntermin/confirmedStart'), hhmm(a)); await set(ref(db, 'renntermin/confirmedEnd'), hhmm(b)); }
-      catch (e) { console.error(e); }
-      acBusy = false; return;
-    }
+  const h = humans(); if (acBusy || h.length < 2) return;
+  const today = iso(new Date()), list = [...S.list];
+  // Jedes Zeitfenster, in dem alle können, wird ein Termin, auch ein zweiter am selben oder an einem anderen Tag
+  for (const w of TM.fenster(S.persons, h.map(x => x.human))) {
+    if (w.date < today || TM.ueberlappt(list, w)) continue;
+    const dur = w.to - w.from, key = w.date + w.from;
+    if (dur >= 90 || (dur >= 80 && !asked.has(key) && (asked.add(key), confirm(`Für den ${fmtShort(w.date)} gibt es eine Zeitspanne von ${Math.floor(dur / 60)}h ${dur % 60}min (${TM.hhmm(w.from)} bis ${TM.hhmm(w.to)} Uhr).\nSoll der Termin bestätigt werden?`))))
+      list.push({ date: w.date, start: TM.hhmm(w.from), end: TM.hhmm(w.to) });
   }
+  if (list.length === S.list.length) return;
+  acBusy = true;
+  try { await schreibeTermine(list); } catch (e) { console.error(e); }
+  acBusy = false;
+}
+async function schreibeTermine(list) {
+  for (const [k, v] of Object.entries(TM.felder(list))) await set(ref(db, 'renntermin/' + k), v);
 }
 
 let cuBusy = false;
@@ -160,7 +161,7 @@ async function cleanupPast() {
   cuBusy = true;
   try {
     if (cnt(persons) !== cnt(S.persons) || persons.length !== S.persons.length) { await set(ref(db, 'renntermin/persons'), persons.length ? persons : null); ch = true; }
-    if (S.date && S.date < today) { for (const k of ['confirmedDate', 'confirmedStart', 'confirmedEnd']) await set(ref(db, 'renntermin/' + k), null); ch = true; }
+    if (S.list.some(x => x.date < today)) { await schreibeTermine(S.list.filter(x => x.date >= today)); ch = true; }
   } catch (e) { console.error(e); }
   cuBusy = false; return ch;
 }
@@ -272,7 +273,7 @@ function renderHome() {
     hero = `<div class="hero" style="background-image:linear-gradient(135deg,rgba(14,26,20,.78),rgba(14,26,20,.92)),url('${img(nx.hero)}')">
       <div class="sub">Nächstes Rennen, Nr. ${nx.num} von ${rs.length}</div>
       <h1>GP ${nx.country}</h1><div class="sub">${nx.city}</div>
-      ${S.date ? `<div class="when">${fmtLong(S.date)}, ${S.start || '14:00'} bis ${S.end || '18:00'} Uhr</div><div class="cd" id="cd"></div>`
+      ${S.date ? `<div class="when">${fmtLong(S.date)}, ${S.start || '14:00'} bis ${S.end || '18:00'} Uhr</div><div class="cd" id="cd"></div>${S.list.slice(1).map(x => `<div class="sub">Danach: ${fmtLong(x.date)}, ${x.start} bis ${x.end} Uhr</div>`).join('')}`
                : `<div class="when">Termin noch offen</div>`}
       ${S.date ? '' : `<div class="chips">${h.map(d => `<span class="chip ${got.includes(d.human) ? 'ok' : ''}">${got.includes(d.human) ? '✓' : hasDeclined(d.human) ? '🚫' : '⏳'} ${d.human}</span>`).join('')}</div>`}
       ${!S.date && missing.length ? `<button class="btn" data-a="go" data-v="termin">Verfügbarkeit eintragen</button>` : ''}
@@ -299,12 +300,12 @@ function renderTermin() {
   const end = new Date(t0); end.setDate(t0.getDate() + 41);
   const cells = []; for (const d = new Date(mon); d <= end || cells.length % 7; d.setDate(d.getDate() + 1)) cells.push(new Date(d));
   const map = {};
-  S.persons.forEach(p => (p.slots || []).forEach(s => { if (s.date >= today) (map[s.date] = map[s.date] || []).push(p.name); }));
+  S.persons.forEach(p => (p.slots || []).forEach(s => { if (s.date >= today) (map[s.date] = map[s.date] || []); if (!map[s.date].includes(p.name)) map[s.date].push(p.name); }));
   const ranked = Object.entries(map).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const dayRow = ([d, names]) => `<div class="row"><div class="grow"><b>${fmtShort(d)}</b>
     <div class="sub">${names.join(', ')}</div></div>${me && !names.includes(me) ? `<button class="mini" data-a="copy" data-v="${d}">+ Auch eintragen</button>` : ''}<div class="pts" style="color:${names.length === h.length ? 'var(--ok)' : 'var(--tx)'}">${names.length}/${h.length}</div></div>`;
   document.getElementById('v-termin').innerHTML = `
-    ${S.date ? `<div class="card" style="border-color:var(--ok)"><h2>Termin steht</h2><div>${fmtLong(S.date)}, ${S.start || '14:00'} bis ${S.end || '18:00'} Uhr</div></div>` : ''}
+    ${S.date ? `<div class="card" style="border-color:var(--ok)"><h2>${S.list.length > 1 ? 'Termine stehen' : 'Termin steht'}</h2>${S.list.map(x => `<div>${fmtLong(x.date)}, ${x.start} bis ${x.end} Uhr</div>`).join('')}</div>` : ''}
     <div class="card"><h2>Verfügbarkeit eintragen</h2>
       <div class="sub" style="margin-bottom:8px">1. Wer bist du?</div>
       <div class="pick">${h.map(d => `<button class="${me === d.human ? 'on' : ''}" data-a="user" data-v="${d.human}">${enteredNames().includes(d.human) ? '✓ ' : hasDeclined(d.human) ? '🚫 ' : ''}${d.human}</button>`).join('')}</div>
@@ -313,7 +314,7 @@ function renderTermin() {
         const k = iso(d), past = k < today, on = sel.includes(k), lab = d.getDate() === 1 || i === 0 ? d.toLocaleDateString('de-DE', { month: 'short' }) : '';
         return `<button class="dy${on ? ' on' : ''}" ${past ? 'disabled' : `data-a="day" data-v="${k}"`}><small>${lab}</small>${d.getDate()}</button>`; }).join('')}</div>
       <div class="sub" style="margin-bottom:8px">3. Uhrzeit pro Tag</div>
-      ${sel.length ? sel.map(d => `<div class="row"><div class="grow"><b>${fmtShort(d)}</b></div><input type="time" class="tmi" data-d="${d}" data-k="from" value="${tm[d].from}"> bis <input type="time" class="tmi" data-d="${d}" data-k="to" value="${tm[d].to}"></div>`).join('') : '<div class="sub">Wähle zuerst Tage aus.</div>'}
+      ${sel.length ? sel.map(d => tm[d].map((t, i) => `<div class="row" style="flex-wrap:wrap"><div class="grow"><b>${i ? '2. Zeit' : fmtShort(d)}</b></div><input type="time" class="tmi" data-d="${d}" data-i="${i}" data-k="from" value="${t.from}"> bis <input type="time" class="tmi" data-d="${d}" data-i="${i}" data-k="to" value="${t.to}">${i ? `<button class="mini" data-a="weg2" data-v="${d}">✕</button>` : tm[d].length < 2 ? `<button class="mini" data-a="plus2" data-v="${d}">+ 2. Zeit</button>` : ''}</div>`).join('')).join('') : '<div class="sub">Wähle zuerst Tage aus.</div>'}
       <button class="btn" data-a="save">Speichern</button>
       <button class="btn ghost" data-a="decline">🚫 Kann diese Runde an keinem Termin</button>
       <div class="sub" style="margin-top:8px">Regel: Können 6 von 10 an einem Tag und du hast nach der Discord-Erinnerung 3 Tage lang weder Termine eingetragen noch abgesagt, wird ohne dich gefahren.</div><div class="msg">${msg}</div>
@@ -502,9 +503,14 @@ async function copyDay(d) {
   if (!me) { msg = 'Bitte zuerst deinen Namen wählen.'; return render(); }
   const p = S.persons.find(x => x.name === me), slots = ((p && p.slots) || []).filter(x => x.date !== d).concat({ date: d, from: '14:00', to: '18:00' });
   const persons = S.persons.filter(x => x.name !== me).concat({ name: me, slots });
-  try { await set(ref(db, 'renntermin/persons'), persons); if (DC[me]) await set(ref(db, 'availabilityDeclined/' + me), null); sel = slots.map(x => x.date).sort(); tm = {}; slots.forEach(x => tm[x.date] = { from: x.from, to: x.to }); msg = 'Eingetragen ✓ (14:00 bis 18:00, die Zeit kannst du oben pro Tag anpassen)'; }
+  try { await set(ref(db, 'renntermin/persons'), persons); if (DC[me]) await set(ref(db, 'availabilityDeclined/' + me), null); ladeAuswahl(slots); msg = 'Eingetragen ✓ (14:00 bis 18:00, die Zeit kannst du oben pro Tag anpassen)'; }
   catch (e) { console.error(e); msg = 'Fehler beim Speichern.'; }
   render();
+}
+// Gespeicherte Zeitfenster in die Auswahl laden (bis zu zwei pro Tag)
+function ladeAuswahl(slots) {
+  tm = {}; (slots || []).forEach(x => (tm[x.date] = tm[x.date] || []).push({ from: x.from, to: x.to }));
+  sel = Object.keys(tm).sort();
 }
 async function decline() {
   if (!me) { msg = 'Bitte zuerst deinen Namen wählen.'; return render(); }
@@ -517,7 +523,8 @@ async function decline() {
 async function save() {
   if (!me) { msg = 'Bitte zuerst deinen Namen wählen.'; return render(); }
   if (!sel.length) { msg = 'Bitte mindestens einen Tag wählen.'; return render(); }
-  const persons = S.persons.filter(p => p.name !== me).concat({ name: me, slots: sel.map(date => ({ date, from: tm[date].from, to: tm[date].to })) });
+  if (sel.some(d => tm[d].some(t => !(t.from < t.to)) || (tm[d][1] && tm[d][0].from < tm[d][1].to && tm[d][1].from < tm[d][0].to))) { msg = 'Bitte Uhrzeiten prüfen: Ende nach Beginn, und die zwei Zeiten dürfen sich nicht überschneiden.'; return render(); }
+  const persons = S.persons.filter(p => p.name !== me).concat({ name: me, slots: sel.flatMap(date => tm[date].map(t => ({ date, from: t.from, to: t.to }))) });
   try { await set(ref(db, 'renntermin/persons'), persons); if (DC[me]) await set(ref(db, 'availabilityDeclined/' + me), null); msg = 'Gespeichert ✓'; }
   catch (e) { console.error(e); msg = 'Speichern fehlgeschlagen. Bitte später erneut versuchen.'; }
   render();
@@ -532,10 +539,11 @@ document.addEventListener('click', e => {
   else if (a === 'user') {
     me = v; msg = '';
     const p = S.persons.find(x => x.name === v);
-    sel = p ? p.slots.map(s => s.date) : [];
-    tm = {}; sel.forEach((d, i) => tm[d] = { from: p.slots[i].from, to: p.slots[i].to });
+    ladeAuswahl(p && p.slots);
   }
-  else if (a === 'day') { if (sel.includes(v)) sel = sel.filter(x => x !== v); else { sel = [...sel, v].sort(); tm[v] = tm[v] || { from: '14:00', to: '18:00' }; } }
+  else if (a === 'day') { if (sel.includes(v)) sel = sel.filter(x => x !== v); else { sel = [...sel, v].sort(); tm[v] = tm[v] || [{ from: '14:00', to: '18:00' }]; } }
+  else if (a === 'plus2') tm[v].push({ from: '19:00', to: '22:00' });
+  else if (a === 'weg2') tm[v].splice(1);
   else if (a === 'wt') wt = v;
   else if (a === 'sv') sv = v;
   else if (a === 'rc') openRace = openRace === +v ? null : +v;
@@ -553,7 +561,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.classList.contains('tmi') && tm[t.dataset.d]) tm[t.dataset.d][t.dataset.k] = t.value;
+  if (t.classList.contains('tmi') && tm[t.dataset.d]) tm[t.dataset.d][+t.dataset.i][t.dataset.k] = t.value;
   if (t.id === 'rvA') { rvA = t.value; render(); }
   if (t.id === 'rvB') { rvB = t.value; render(); }
   if (t.id === 'rfD') { rf.d = t.value; render(); }
@@ -574,7 +582,8 @@ setInterval(() => {
 // ==================== FIREBASE: Daten abonnieren - bei jeder Änderung zeichnet sich die Seite neu ====================
 const on = (p, f) => onValue(ref(db, p), snap => { f(snap.val()); render(); }, err => console.error(p, err));
 on('renntermin', v => {
-  S = { persons: toArr(v && v.persons), date: v && v.confirmedDate, start: v && v.confirmedStart, end: v && v.confirmedEnd };
+  const list = TM.liste(v);
+  S = { persons: toArr(v && v.persons), list, date: list[0]?.date, start: list[0]?.start, end: list[0]?.end };
   const st = document.getElementById('st'); st.textContent = 'Live'; st.classList.add('live');
   cleanupPast().then(ch => { if (!ch) autoConfirm(); });
 });

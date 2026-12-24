@@ -32,6 +32,7 @@
 import { requireEnv } from './lib/env.mjs';
 import { fbGet, fbPut } from './lib/firebase.mjs';
 import { discordRequest, postMessage } from './lib/discord.mjs';
+import { liste } from '../js/shared/termine.mjs';
 
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL; // z.B. https://gurkensohne-cup-default-rtdb.europe-west1.firebasedatabase.app
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -98,49 +99,36 @@ async function main() {
   const renntermin = await fbGet('renntermin');
   const state = (await fbGet('discordBot')) || {};
 
-  const confirmedDate = renntermin?.confirmedDate || null;
-  const confirmedStart = renntermin?.confirmedStart || '14:00';
-  const confirmedEnd = renntermin?.confirmedEnd || '18:00';
-
-  const lastDate = state.lastAnnouncedDate || null;
-  const lastEventId = state.discordEventId || null;
-
-  if (confirmedDate === lastDate) {
-    console.log('ℹ️ Kein neuer/geänderter Renntermin - nichts zu tun.');
-    return;
+  // Gedächtnis: discordBot/events = { Termin-Schlüssel: { id, date } }, ein Discord-Event pro Termin
+  const list = liste(renntermin);
+  const key = x => `${x.date}_${x.start.replace(':', '')}`;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  let done = state.events || {};
+  if (!state.events && state.lastAnnouncedDate) { // Übernahme vom alten Format, damit nichts doppelt angekündigt wird
+    const x = list.find(t => t.date === state.lastAnnouncedDate);
+    done = { [x ? key(x) : 'alt']: { id: state.discordEventId || null, date: state.lastAnnouncedDate } };
   }
-
-  // Fall 1: Termin wurde AUFGEHOBEN (war gesetzt, ist jetzt leer)
-  if (!confirmedDate && lastDate) {
-    console.log(`🚩 Renntermin (${lastDate}) wurde aufgehoben - räume auf.`);
-    if (lastEventId) await deleteScheduledEvent(lastEventId);
-    await postMessage(
-      `⚠️ Der Renntermin am **${fmtDateGerman(lastDate)}** wurde wieder aufgehoben. ` +
-      `Neuer Termin folgt, sobald genug Fahrer verfügbar sind.`
-    );
-    await fbPut('discordBot', { lastAnnouncedDate: null, discordEventId: null });
-    return;
+  // Aufgehobene Termine (vergangene werden still vergessen)
+  for (const [k, ev] of Object.entries(done)) {
+    if (list.some(x => key(x) === k)) continue;
+    if (ev.date >= today) {
+      if (ev.id) await deleteScheduledEvent(ev.id);
+      await postMessage(`⚠️ Der Renntermin am **${fmtDateGerman(ev.date)}** wurde wieder aufgehoben.`);
+    }
+    delete done[k];
   }
-
-  // Fall 2: NEUER Termin wurde festgelegt (oder ein bestehender ersetzt)
-  if (confirmedDate && confirmedDate !== lastDate) {
-    console.log(`🏁 Neuer Renntermin: ${confirmedDate} - lege Discord-Event an.`);
-
-    if (lastEventId) await deleteScheduledEvent(lastEventId); // alten Event aufräumen, falls vorhanden
-
-    const event = await createScheduledEvent(confirmedDate, confirmedStart, confirmedEnd);
-
-    const pingPrefix = PING_EVERYONE ? '@everyone ' : '';
-    const eventLink = `https://discord.com/events/${DISCORD_GUILD_ID}/${event.id}`;
+  await fbPut('discordBot', { events: done });
+  // Neue Termine ankündigen
+  for (const x of list) {
+    if (done[key(x)] || x.date < today) continue;
+    const event = await createScheduledEvent(x.date, x.start, x.end);
     await postMessage(
-      `${pingPrefix}🏁 **Neuer Renntermin für den Gurkensöhne Cup!**\n` +
-      `📅 ${fmtDateGerman(confirmedDate)}\n` +
-      `🕐 ${confirmedStart} - ${confirmedEnd} Uhr\n\n` +
-      `Details & Zusage im Discord-Event: ${eventLink}`
+      `${PING_EVERYONE ? '@everyone ' : ''}🏁 **Neuer Renntermin für den Gurkensöhne Cup!**\n` +
+      `📅 ${fmtDateGerman(x.date)}\n🕐 ${x.start} - ${x.end} Uhr\n\n` +
+      `Details & Zusage im Discord-Event: https://discord.com/events/${DISCORD_GUILD_ID}/${event.id}`
     );
-
-    await fbPut('discordBot', { lastAnnouncedDate: confirmedDate, discordEventId: event.id });
-    console.log('✅ Event angelegt und Nachricht gepostet.');
+    done[key(x)] = { id: event.id, date: x.date };
+    await fbPut('discordBot', { events: done });
   }
 }
 
