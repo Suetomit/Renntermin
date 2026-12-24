@@ -86,3 +86,21 @@ body.pd-still .pd-geh{display:none}
 #gardenModule div:has(>[data-act=logout]),#pressModule div:has(>[data-act=logout]){display:none!important}
 #v-termin.pd-ich .pick,#v-termin.pd-ich .sub:has(+.pick){display:none}
 #pdOut{display:flex;padding:5px 8px}#pdOut svg{width:17px;height:17px}
+/* Zeitung */
+.pd-zeitung{display:grid;gap:12px;background:#efe8d6;color:#1c1a15;border-radius:6px;padding:12px;font-family:Georgia,'Times New Roman',serif;grid-template-columns:1fr 1fr;grid-template-areas:"kopf kopf" "top top" "a1 a2"}
+.pd-zeitung header{grid-area:kopf;text-align:center;border-bottom:4px double #1c1a15;padding-bottom:6px;font-size:.75rem}
+.pd-zeitung h2{margin:0 0 4px;font:900 clamp(1.6rem,8vw,2.6rem) Georgia,serif}
+.pd-zeitung article{grid-area:top;border-bottom:1px solid #1c1a15;padding-bottom:10px}
+.pd-zeitung article img{width:100%;aspect-ratio:16/9;object-fit:cover;filter:sepia(.25)}
+.pd-zeitung h3{font-size:1.35rem;line-height:1.15;margin:8px 0 4px;text-align:center}
+.pd-zeitung p{font-size:.85rem;line-height:1.45;margin:4px 0}
+.pd-zeitung aside{min-width:0;overflow-wrap:break-word;hyphens:auto}
+.pd-zeitung .a1{grid-area:a1;border-right:1px solid #b9b09a;padding-right:8px}
+.pd-zeitung .a2{grid-area:a2}
+.pd-zeitung h4{margin:0 0 4px;text-transform:uppercase;font-size:.8rem;border-bottom:2px solid #1c1a15}
+.pd-meldung{border-bottom:1px solid #b9b09a;padding:7px 0}
+.pd-meldung summary{cursor:pointer;list-style:none;font-size:.85rem}
+.pd-meldung summary span{display:block;font-size:.68rem;color:#6b6353}
+@media (min-width:700px){.pd-zeitung{grid-template-columns:1fr 2fr 1fr;grid-template-areas:"kopf kopf kopf" "a1 top a2"}.pd-zeitung article{border:0;border-right:1px solid #b9b09a;padding-right:12px}}
+.pd-zeitung details.pd-meldung{background:none!important;color:#1c1a15!important;border:0!important;border-bottom:1px solid #b9b09a!important;border-radius:0!important;margin:0!important;padding:7px 0!important}
+.pd-zeitung details.pd-meldung *{color:inherit!important}

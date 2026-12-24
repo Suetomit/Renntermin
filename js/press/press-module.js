@@ -137,7 +137,8 @@ function init() {
       <div class="pc-txt"><h3>${esc(c.headline)}</h3><div class="pc-sub">Die Top-Meldung des Tages · Lätti</div></div></div>`;
   };
 
-  const newsHtml = () => !S.news.length && !coverHtml()
+  const newsHtml = () => window.gcZeitung ? window.gcZeitung(S.news, S.cover, WORKER_URL) // optional: Zeitungs-Layout der Paddock-Beta
+    : !S.news.length && !coverHtml()
     ? '<div style="color:var(--m);font-size:0.85rem;">Noch keine News. Schreib eine Story oder beantworte eine Frage von Lätti!</div>'
     : coverHtml() + (!S.news.length ? '' : (() => {
       const [f, ...rest] = S.news;

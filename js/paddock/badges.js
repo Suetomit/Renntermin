@@ -1,7 +1,7 @@
 // Hinweise an den Stationen. Liest nur; Gießen/Quiz/Klatsch/Karten kommen aus den roten Punkten des Garten-Moduls.
 import { ref, onValue, query, limitToLast } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-import { db } from './hud.js?v=8';
-import { get, set } from './settings.js?v=8';
+import { db } from './hud.js?v=9';
+import { get, set } from './settings.js?v=9';
 let T = null, ab = {}, news = 0, live = false;
 onValue(ref(db, 'renntermin'), s => { T = s.val() || {}; });
 onValue(ref(db, 'availabilityDeclined'), s => { ab = s.val() || {}; });
@@ -21,7 +21,7 @@ function draw() {
   if (location.hash.startsWith('#presse') && news) set('newsSeen', news);
   const B = {
     pit: live && 'Live', leitung: terminOffen() && 'Termin offen',
-    presse: news > (get('newsSeen') || 0) ? 'Neue Lätti-Meldung' : dot('gossip') && 'Neuer Klatsch',
+    presse: news > (get('newsSeen') || 0) && 'Neue Ausgabe',
     garten: dot('garden') ? 'Gießen fällig' : dot('quiz') && 'Quiz offen', vip: dot('cards') && 'Pack bezahlbar',
   };
   document.querySelectorAll('#pdMap [data-pd],#pdNav [data-pd]').forEach(b => {

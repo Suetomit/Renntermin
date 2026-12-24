@@ -1,5 +1,5 @@
 // PaddockMap: ein Hotspot je Station auf dem Bild. Am Handy wird die große Karte seitlich gewischt.
-import { STATIONS, MAP, icon } from './stations.js?v=8';
+import { STATIONS, MAP, icon } from './stations.js?v=9';
 export function karte(el) {
   el.style.setProperty('--map', `url("${new URL(MAP.src, document.baseURI)}")`);
   el.innerHTML = '<div class="pd-plan">' + STATIONS.slice(1).map(s => {
