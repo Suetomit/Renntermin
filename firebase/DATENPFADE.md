@@ -13,6 +13,8 @@ Diese Liste ist aus dem Code abgeleitet. **Pfade nie umbenennen**, sonst brechen
 | `driverRoster`, `raceCalendarCodes`, `currentSeason`, `seasons/<n>`, `siteSettings` | Admin | alle |
 | `liveTiming` | Telemetrie-Skript | Website (Tab Live) |
 | `telemetryArchive/<Nr>` | Telemetrie-Skript **und** Racenet-Import | Website, Worker, rivalry-bot |
+| `telemetryArchive/<Nr>/ergebnis`, `…/quali`, `…/sprintQuali` | Telemetrie-Skript | noch niemand (Admin-Übernahme folgt) |
+| `telemetryDetails/<Nr>/…` (alle Runden, Strafen, Boxengasse) | Telemetrie-Skript | noch niemand (Website folgt) |
 | `trackRecords/<Code>` | Website (`syncRecords`), Admin (löschen) | Website, Worker |
 | `rivalries`, `rivalryNews` | rivalry-bot, Admin | Website, Worker, press-bot |
 | `press/rivalryRequests` | Worker | rivalry-bot |

@@ -35,6 +35,12 @@ if not exist "f1_telemetry.py" (
   goto :ende
 )
 
+if not exist "auswertung.py" (
+  echo  [FEHLER] auswertung.py fehlt. Sie gehoert in denselben Ordner wie f1_telemetry.py:
+  echo  %~dp0
+  goto :ende
+)
+
 rem --- 3) Firebase-Paket vorhanden? ---
 %PY% -c "import firebase_admin" >nul 2>nul
 if errorlevel 1 (

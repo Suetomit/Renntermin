@@ -8,12 +8,14 @@ So spielen die 4 Systeme zusammen:
   2. DIESES Skript liest die Pakete, zeigt eine Tabelle im Terminal und schickt alle 0,5 Sekunden den Stand
      per Firebase-Schlüssel an die Datenbank:
         /liveTiming                  Live-Tabelle, Karte, Ticker (die Website zeigt das im Tab "Live")
-        /telemetryArchive/<Rennnr.>  Archiv nach dem Rennen: Reifenstrategien, Boxenstopps, beste Runden, Strafen
+        /telemetryArchive/<Rennnr.>  Archiv: Reifenstrategien, Boxenstopps, beste Runden, Strafen, Ergebnis, Quali
+        /telemetryDetails/<Rennnr.>  jede einzelne Runde mit Sektoren, Position, Reifen, dazu Strafen mit Grund
   3. Die Website (GitHub Pages) liest Firebase und zeigt alles an. Der Cloudflare-Worker und die Discord-Bots
      sind an diesem Skript nicht beteiligt.
   4. Gelesen wird aus Firebase: /currentRaceNumber (welches Rennen läuft?) und /driverRoster (wer fährt für welches Team?).
 
-Gestartet wird es mit Telemetry.bat (Doppelklick). Einstellungen: config.py, Übersetzungstabellen: tables.py.
+Gestartet wird es mit Telemetry.bat (Doppelklick). Einstellungen: config.py, Übersetzungstabellen: tables.py,
+Rechnen und Fahrer-Zuordnung: auswertung.py (diese Datei muss im selben Ordner liegen!).
 
 Ingame-UDP-Format muss auf "2024" stehen -> es gilt die F1-24-UDP-Spezifikation
 (EA-Doku sowie https://github.com/MacManley/f1-24-udp). Alle Paket-Layouts werden mit struct.Struct-Formaten
@@ -27,12 +29,14 @@ import struct
 import os
 import sys
 import time
+import json
 from collections import namedtuple
 
 from config import (UDP_IP, UDP_PORT, RECV_BUFFER_BYTES, FIREBASE_ENABLED, FIREBASE_CRED_PATH, FIREBASE_DB_URL,
                     LIVE_PUSH_INTERVAL, RACE_SESSION_TYPES, ARCHIVE_ONLY_RACE, DEFAULT_HUMAN_TEAMS,
-                    TRACK_TRACE_MIN_DIST, STALE_THRESHOLD_SECONDS)
+                    TRACK_TRACE_MIN_DIST, STALE_THRESHOLD_SECONDS, QUALI_SESSION_TYPES, SPRINT_QUALI_TYPES)
 from tables import TYRE_COMPOUNDS, TEAM_IDS, PENALTY_TYPES, INFRINGEMENT_TYPES
+import auswertung
 
 # Die Rennnummer wird beim Start aus Firebase (/currentRaceNumber) gelesen, siehe config.py. Notfalls fragt das Skript im Terminal nach.
 RACE_NUMBER = None
@@ -151,67 +155,25 @@ FINAL_SIZE = struct.calcsize(FINAL_FMT)  # 45
 
 
 # ---------------------------------------------------------------------
-# TEAM-BASIERTER NAMENS-FALLBACK
+# FAHRERLISTE
 # ---------------------------------------------------------------------
-# Ist bei einem menschlichen Mitspieler der Anzeigename wegen Privatsphäre-
-# Einstellungen leer, sendet das Spiel trotzdem IMMER die korrekte team_id -
-# nur der Name fehlt. Da pro Saison jeder Liga-Mensch ein festes Team hat,
-# können wir bei einem leeren Namen anhand des Teams zurückschließen, wer es
-# sein muss (auch wenn 2 Menschen sich ein Team teilen, siehe Kommentar unten).
-def load_human_team_map():
-    """Lädt den Fahrer-Roster aus Firebase (driverRoster) und baut daraus eine
-    Zuordnung Team-Name -> [racenet-Namen]. Fällt auf DEFAULT_HUMAN_TEAMS
-    zurück, falls in Firebase noch kein Roster gespeichert wurde."""
-    roster = DEFAULT_HUMAN_TEAMS
+# Wer in welchem Auto sitzt, entscheidet auswertung.namen_zuordnen(). Dafür braucht es die
+# Fahrerliste der Website (Admin -> Fahrer), inklusive der KI-Teamkollegen für das Ergebnis.
+def lade_fahrerliste():
     if firebase_ready:
         try:
             raw = db.reference('driverRoster').get()
             if raw:
-                entries = raw if isinstance(raw, list) else list(raw.values())
-                humans = [e for e in entries if e and e.get('human') and e.get('racenet') and e.get('team')]
-                if humans:
-                    roster = humans
+                eintraege = raw if isinstance(raw, list) else list(raw.values())
+                eintraege = [e for e in eintraege if e]
+                if eintraege:
+                    return eintraege
         except Exception as e:
             print(f"⚠️ Konnte driverRoster nicht laden, nutze Standard-Zuordnung: {e}")
-
-    team_map = {}
-    for entry in roster:
-        team_map.setdefault(entry['team'], []).append(entry['racenet'])
-    return team_map
+    return [{**e, 'human': True} for e in DEFAULT_HUMAN_TEAMS]
 
 
-def team_name_matches(short_name, full_name):
-    """Vergleicht die kurze Team-Bezeichnung aus TEAM_IDS (z.B. 'RB', 'Sauber')
-    mit dem vollen Team-Namen aus dem Website-Roster (z.B. 'Visa Cash App RB',
-    'Kick Sauber') - per Teilstring-Vergleich, da die Kurzform immer im vollen
-    Namen enthalten ist."""
-    return short_name.lower() in full_name.lower()
-
-
-HUMAN_TEAM_MAP = load_human_team_map()  # jetzt befüllen - Firebase-Verbindung steht zu diesem Zeitpunkt bereits (fest)
-TEAM_FALLBACK_ASSIGNED = {}  # {team_full_name: set(racenet-Namen, die diese Session schon vergeben wurden)}
-
-
-def resolve_hidden_human_name(team_id):
-    """Sucht anhand der (immer korrekt übertragenen) team_id einen noch nicht
-    zugeteilten Liga-Menschen aus HUMAN_TEAM_MAP. Bei 2 Menschen im selben Team
-    (aktuell z.B. Visa Cash App RB) kann nicht zweifelsfrei unterschieden werden,
-    WER von beiden ein bestimmtes Auto fährt, wenn BEIDE gleichzeitig einen
-    versteckten Namen haben - in dem Fall wird der erste noch unvergebene
-    Kandidat genommen (deterministisch nach Reihenfolge im Roster, aber ohne
-    Garantie auf 100% Treffsicherheit in diesem Sonderfall)."""
-    short_team_name = TEAM_IDS.get(team_id)
-    if not short_team_name:
-        return None
-    for full_team_name, racenet_list in HUMAN_TEAM_MAP.items():
-        if not team_name_matches(short_team_name, full_team_name):
-            continue
-        already_used = TEAM_FALLBACK_ASSIGNED.setdefault(full_team_name, set())
-        for racenet in racenet_list:
-            if racenet not in already_used:
-                already_used.add(racenet)
-                return racenet
-    return None
+ROSTER = lade_fahrerliste()
 
 
 # -------------------------------------------------------------------------
@@ -238,7 +200,7 @@ my_car_index = 0
 last_render = 0
 last_firebase_push = 0
 fastest_lap_overall = None   # {'driver': str, 'lap_time_s': float, 'car_idx': int}
-archive_pushed = False       # verhindert doppelten Archiv-Push bei mehreren CHQF-Events
+ARCHIV_STAND = None          # zuletzt geschriebenes Archiv (das Spiel wiederholt das Endergebnis alle 5 s)
 last_error_msg = None         # letzte im Hauptloop aufgefangene Exception - für Diagnose im Terminal
 last_error_count = 0          # wie oft dieser Fehler seit dem letzten Auftreten schon kam
 PENALTY_COUNT = {}            # {car_idx: Anzahl echter Strafen (Zeit, Drive-Through, Stop-Go, Startplatz, DSQ)}
@@ -246,6 +208,16 @@ FINAL_DATA = {}               # offizielle Daten aus dem Final-Classification-Pa
 SESSION_TYPE = 0              # aus Session-Paket (ID 1): 15-17 = Rennen
 TOTAL_LAPS = 0                # aus Session-Paket (ID 1) - Gesamtrundenzahl des Rennens
 PREV_PIT_STOPS = {}            # {car_idx: letzter bekannter num_pit_stops-Wert}
+TRACK_ID = None                # aus Session-Paket: welche Strecke
+TEILNEHMER = {}                # {car_idx: Angaben aus dem Participants-Paket}
+FEST = {}                      # {car_idx: racenet-Name} - sicher erkannte Menschen dieser Session
+HISTORY = {}                   # {car_idx: {runden, stints}} aus dem Session-History-Paket
+RUNDEN = {}                    # {car_idx: {Rundennummer: Zeit, Sektoren, Position, Box}}
+BOX_IN_RUNDE = {}              # {car_idx: True} war in der laufenden Runde in der Box
+BOX_AKTIV = {}                 # {car_idx: laufender Aufenthalt in der Boxengasse}
+BOX = {}                       # {car_idx: [ {runde, boxengasseMs, standMs}, ... ]}
+STRAFEN = {}                   # {car_idx: [ (Typ, Grund, Sekunden, Runde), ... ]}
+LETZTE_AENDERUNG = {}          # {car_idx: Zeitpunkt, an dem sich die Daten des Autos zuletzt bewegt haben}
 
 # ---------------------------------------------------------------------
 # LIVE MAP: x/z-Weltkoordinaten aller Autos (Packet ID 0, Motion Data).
@@ -280,45 +252,36 @@ CURRENT_SESSION_UID = None
 # ---------------------------------------------------------------------
 # "VERLASSEN"-ERKENNUNG
 # ---------------------------------------------------------------------
-# Verlässt ein Mitspieler die Session (Spiel beendet/Verbindung weg), sendet
-# das Spiel dafür kein zuverlässiges Extra-Signal - der resultStatus bleibt
-# oft einfach auf dem letzten bekannten Wert stehen und LapData für dieses
-# Auto hört schlicht auf, sich zu aktualisieren. Wir merken uns darum den
-# Zeitpunkt der letzten LapData-Aktualisierung je Auto und werten es nach
-# STALE_THRESHOLD_SECONDS ohne neues Update als "verlassen".
-LAST_SEEN = {}
+# Das Spiel schickt IMMER alle 22 Plätze mit, auch für Spieler, die weg sind. Darum zählt nicht,
+# ob Daten ankommen, sondern ob sich beim Auto noch etwas BEWEGT, während sich bei anderen etwas tut.
+def ist_weg(car_idx, lap):
+    if lap.result_status != 2 or lap.driver_status == 0:  # nur aktive Autos, nicht in der Garage
+        return False
+    neueste = max(LETZTE_AENDERUNG.values(), default=0)
+    return neueste - LETZTE_AENDERUNG.get(car_idx, neueste) > STALE_THRESHOLD_SECONDS
 
 
 def reset_session_state():
-    """Setzt alle rundenspezifischen Zustände zurück (siehe Kommentar oben bei
-    CURRENT_SESSION_UID). DRIVER_NAMES/DRIVER_TEAM bleiben bewusst erhalten -
-    die aktualisieren sich ohnehin laufend über neue Participant-Pakete."""
-    global DRIVER_STATUS, LAP_INFO, CAR_STATUS, LAST_SECTOR3, STINTS, CURRENT_STINT_COMPOUND
-    global PIT_STOP_PENDING, PREV_PIT_STATUS, PREV_LAPS, PREV_PIT_STOPS
-    global latest_events, fastest_lap_overall, archive_pushed, TOTAL_LAPS, FINAL_DATA, PENALTY_COUNT
-    global CAR_POSITIONS, MAP_BOUNDS, TRACK_TRACE, TRACK_TRACE_DONE, LAST_SEEN
-    DRIVER_STATUS = {}
-    LAP_INFO = {}
-    CAR_STATUS = {}
-    LAST_SECTOR3 = {}
-    STINTS = {}
-    CURRENT_STINT_COMPOUND = {}
-    PIT_STOP_PENDING = {}
-    PREV_PIT_STATUS = {}
-    PREV_LAPS = {}
-    PREV_PIT_STOPS = {}
+    """Neue Session (z.B. Quali -> Rennen): ALLES vergessen, auch die Namen. Die Auto-Nummern
+    werden neu vergeben, alte Namen würden sonst beim falschen Fahrer landen."""
+    global latest_events, fastest_lap_overall, ARCHIV_STAND, TOTAL_LAPS, FINAL_DATA, SESSION_TYPE, TRACK_ID
+    global MAP_BOUNDS, TRACK_TRACE, TRACK_TRACE_DONE
+    for speicher in (DRIVER_NAMES, DRIVER_TEAM, DRIVER_STATUS, LAP_INFO, CAR_STATUS, LAST_SECTOR3, STINTS,
+                     CURRENT_STINT_COMPOUND, PIT_STOP_PENDING, PREV_PIT_STATUS, PREV_LAPS, PREV_PIT_STOPS,
+                     PENALTY_COUNT, CAR_POSITIONS, TEILNEHMER, FEST, HISTORY, RUNDEN, BOX_IN_RUNDE,
+                     BOX_AKTIV, BOX, STRAFEN, LETZTE_AENDERUNG):
+        speicher.clear()
     latest_events = []
     fastest_lap_overall = None
-    archive_pushed = False
+    ARCHIV_STAND = None
     TOTAL_LAPS = 0
+    SESSION_TYPE = 0
+    TRACK_ID = None
     FINAL_DATA = {}
-    PENALTY_COUNT = {}
-    CAR_POSITIONS = {}
     MAP_BOUNDS = {'minX': None, 'maxX': None, 'minZ': None, 'maxZ': None}
     TRACK_TRACE = []
     TRACK_TRACE_DONE = False
-    LAST_SEEN = {}
-    print("🔄 Neue Session erkannt (z.B. Wechsel Quali -> Rennen) - Strategie-/Karten-Tracking wurde zurückgesetzt.")
+    print("🔄 Neue Session erkannt (z.B. Wechsel Quali -> Rennen) - alle Daten der alten Session wurden gespeichert und geleert.")
 
 
 def update_map_bounds(x, z):
@@ -339,23 +302,6 @@ def record_track_trace_point(x, z):
     TRACK_TRACE.append([round(x, 1), round(z, 1)])
 
 
-
-
-def sanitize_firebase_key(key):
-    """Firebase-Realtime-Database-Schlüssel dürfen die Zeichen . # $ [ ] / nicht
-    enthalten. Kommt für ein Auto kein echter Name vom Spiel an (leere KI-Plätze
-    im Zeitfahren, ODER ein Mitspieler mit versteckten Privatsphäre-Einstellungen,
-    dessen Name das Spiel gar nicht erst überträgt), greift der Fallback
-    "Auto #N" - dessen '#' sonst den KOMPLETTEN Archiv-Push zum Scheitern
-    bringt (nicht nur für dieses eine Auto, sondern für die gesamte Payload,
-    da Firebase den ganzen Schreibvorgang bei einem einzigen ungültigen
-    Schlüssel ablehnt). Ersetzt verbotene Zeichen defensiv durch '_' - auch
-    für den Fall, dass ein echter Spielername selbst eines dieser Zeichen
-    enthält."""
-    result = key
-    for ch in ('.', '#', '$', '[', ']', '/'):
-        result = result.replace(ch, '_')
-    return result
 
 
 def tyre_name(code):
@@ -442,7 +388,6 @@ def push_live_state():
     if not firebase_ready or not LAP_INFO:
         return
 
-    now = time.time()
     drivers_payload = {}
     for car_idx, lap in LAP_INFO.items():
         if lap.car_position <= 0 or lap.car_position > 22:
@@ -452,11 +397,7 @@ def push_live_state():
             {'compound': tyre_name(s['compound']), 'start_lap': s['start_lap'], 'end_lap': s['end_lap']}
             for s in STINTS.get(car_idx, [])
         ]
-        # Kein LapData-Update mehr seit STALE_THRESHOLD_SECONDS -> Mitspieler
-        # hat die Session wahrscheinlich verlassen (Spiel/Verbindung beendet).
-        # Das Spiel meldet das nicht zuverlässig über resultStatus, darum hier
-        # über die Zeit seit dem letzten Update erkennen.
-        is_stale = (now - LAST_SEEN.get(car_idx, now)) > STALE_THRESHOLD_SECONDS
+        is_stale = ist_weg(car_idx, lap)
         drivers_payload[str(car_idx)] = {
             'name': DRIVER_NAMES.get(car_idx, f"Auto #{car_idx+1}"),
             'pos': lap.car_position,
@@ -468,7 +409,8 @@ def push_live_state():
             'tyre': tyre_name(status.visual_tyre_compound) if status else None,
             'stints': stints,
             'pitStops': lap.num_pit_stops,
-            'resultStatus': lap.result_status,
+            # Die Website kennt 4 (ausgeschieden) und 5 (DSQ) - "aufgegeben" (7) zählt als ausgeschieden
+            'resultStatus': 4 if lap.result_status == 7 else lap.result_status,
             'stale': is_stale,
         }
 
@@ -496,66 +438,96 @@ def push_live_state():
 
 
 def archive_ok():
-    """Archiv nur für Rennen schreiben - Quali/Training würden sonst das Rennarchiv überschreiben."""
+    """Renn-Archiv nur für Rennen schreiben (Quali hat ihren eigenen Platz, Training würde überschreiben)."""
     return (not ARCHIVE_ONLY_RACE) or SESSION_TYPE in RACE_SESSION_TYPES
 
 
-def push_archive():
-    """Schreibt /telemetryArchive/{RACE_NUMBER}. Bevorzugt die offiziellen Daten aus dem
-    Final-Classification-Paket (ID 8); ohne dieses Paket werden die live mitgeschnittenen
-    Daten genutzt. Ein Archiv mit offiziellen Daten wird nie durch schlechtere Live-Daten
-    überschrieben (z.B. wenn nach dem Rennen eine neue Session erkannt und der Live-Zustand
-    zurückgesetzt wird)."""
-    if not firebase_ready or not archive_ok():
-        return
-    use_final = bool(FINAL_DATA)
-    if not use_final:
-        try:
-            existing = archive_ref.get()
-            if existing and existing.get('source') == 'final':
-                print("ℹ️ Archiv mit offiziellen Daten existiert bereits - Live-Daten werden nicht darüber geschrieben.")
-                return
-        except Exception as e:
-            print(f"⚠️ Konnte vorhandenes Archiv nicht prüfen: {e}")
+def sammle_stand():
+    """Alles, was auswertung.py zum Rechnen braucht."""
+    return {'final': FINAL_DATA, 'lap': LAP_INFO, 'namen': DRIVER_NAMES, 'history': HISTORY, 'runden': RUNDEN,
+            'stints': STINTS, 'strafen': STRAFEN, 'strafen_anzahl': PENALTY_COUNT, 'box': BOX}
 
-    strategies_payload = {}
-    pitstops_payload = {}
-    bestlaps_payload = {}
-    penalties_payload = {}
-    fastest = None
-    for car_idx in LAP_INFO:
-        fd = FINAL_DATA.get(car_idx) if use_final else None
-        if not fd and LAP_INFO[car_idx].car_position <= 0:
-            continue  # ungenutzter Fahrzeug-Slot
-        name = DRIVER_NAMES.get(car_idx, f"Auto #{car_idx+1}")
-        safe_name = sanitize_firebase_key(name)
-        if fd:
-            stints = fd['stints']
-            pitstops_payload[safe_name] = fd['pit_stops']
-            if fd['best_ms'] > 0:
-                bestlaps_payload[safe_name] = fd['best_ms'] / 1000
-            if fd['best_ms'] > 0 and (fastest is None or fd['best_ms'] / 1000 < fastest['lap_time_s']):
-                fastest = {'driver': name, 'lap_time_s': fd['best_ms'] / 1000, 'car_idx': car_idx}
-        else:
-            stints = STINTS.get(car_idx, [])
-            pitstops_payload[safe_name] = LAP_INFO[car_idx].num_pit_stops
-        # Compound-Codes (z.B. 16) in lesbare Namen (z.B. "SOFT") übersetzen
-        strategies_payload[safe_name] = [{**st, 'compound': tyre_name(st['compound'])} for st in stints]
-        penalties_payload[safe_name] = PENALTY_COUNT.get(car_idx, 0)
 
-    payload = {
+def frisch(eintrag):
+    """Gehört ein gespeicherter Eintrag zu diesem Rennabend? (gleiche Strecke, höchstens 48 Stunden alt)"""
+    if not eintrag:
+        return False
+    if TRACK_ID is not None and eintrag.get('trackId') is not None and eintrag['trackId'] != TRACK_ID:
+        return False
+    return time.time() * 1000 - eintrag.get('completedAt', 0) < 48 * 3600 * 1000
+
+
+def push_quali(fahrer, quelle):
+    zweig = 'quali' if SESSION_TYPE in QUALI_SESSION_TYPES else 'sprintQuali'
+    ref = db.reference(f'telemetryArchive/{RACE_NUMBER}/{zweig}')
+    teile = (ref.get() or {}).get('teile') or {}
+    key = f"s{SESSION_TYPE}"
+    alt = teile.get(key)
+    if quelle == 'live' and frisch(alt) and alt.get('source') == 'final':
+        print("ℹ️ Offizielles Quali-Ergebnis existiert bereits - Live-Daten überschreiben es nicht.")
+        return False
+    # Q2/Q3 (bzw. SS2/SS3) ergänzen die früheren Abschnitte, jede andere Quali-Art beginnt neu
+    if SESSION_TYPE in (6, 7, 11, 12):
+        teile = {k: v for k, v in teile.items() if int(k[1:]) < SESSION_TYPE and frisch(v)}
+    else:
+        teile = {}
+    jetzt = int(time.time() * 1000)
+    teile[key] = {'completedAt': jetzt, 'source': quelle, 'trackId': TRACK_ID,
+                  'fahrer': auswertung.quali_teil(fahrer)}
+    gesamt, pole = auswertung.quali_gesamt(teile)
+    ref.set({'completedAt': jetzt, 'trackId': TRACK_ID, 'pole': pole, 'fahrer': gesamt, 'teile': teile})
+    return True
+
+
+def push_rennen(fahrer, quelle):
+    if quelle == 'live':
+        existing = archive_ref.get()
+        if existing and existing.get('source') == 'final':
+            print("ℹ️ Archiv mit offiziellen Daten existiert bereits - Live-Daten werden nicht darüber geschrieben.")
+            return False
+    quali = db.reference(f'telemetryArchive/{RACE_NUMBER}/quali').get()
+    payload = auswertung.renn_zusammenfassung(fahrer)
+    payload['fastestLap'] = payload['fastestLap'] or fastest_lap_overall
+    payload.update({
         'raceNumber': RACE_NUMBER,
         'completedAt': int(time.time() * 1000),
-        'source': 'final' if use_final else 'live',
-        'fastestLap': fastest if (use_final and fastest) else fastest_lap_overall,
-        'strategies': strategies_payload,
-        'pitStops': pitstops_payload,
-        'bestLaps': bestlaps_payload,
-        'penalties': penalties_payload,
-    }
+        'source': quelle,
+        'trackId': TRACK_ID,
+        'lapSource': None,
+        # Ergebnis nur aus den offiziellen Daten des Spiels, nie geschätzt
+        'ergebnis': auswertung.renn_ergebnis(fahrer, ROSTER, quali if frisch(quali) else None) if quelle == 'final' else None,
+    })
+    if quali and not frisch(quali):
+        payload['quali'] = None  # Rest aus einem früheren Abend/einer anderen Strecke entfernen
+    archive_ref.update(payload)  # update statt set: die Quali darunter bleibt erhalten
+    return True
+
+
+def push_archive():
+    """Speichert die laufende Session in Firebase. Darf beliebig oft aufgerufen werden: geschrieben
+    wird nur, wenn sich etwas geändert hat. Offizielle Daten (Endergebnis-Paket) werden nie durch
+    Live-Daten ersetzt."""
+    global ARCHIV_STAND
+    quali = SESSION_TYPE in QUALI_SESSION_TYPES or SESSION_TYPE in SPRINT_QUALI_TYPES
+    if not firebase_ready or not (quali or archive_ok()):
+        return
+    # ohne Endergebnis erst speichern, wenn wirklich mindestens eine Runde gefahren wurde
+    if not FINAL_DATA and not RUNDEN and not any(h['runden'] for h in HISTORY.values()):
+        return
+    quelle = 'final' if FINAL_DATA else 'live'
     try:
-        archive_ref.set(payload)
-        print(f"✅ Archiv für Rennen #{RACE_NUMBER} nach Firebase übertragen ({payload['source']}).")
+        fahrer = auswertung.fahrer_daten(sammle_stand())
+        einzelheiten = auswertung.details(fahrer)
+        stand = json.dumps([quelle, einzelheiten, auswertung.renn_zusammenfassung(fahrer)], sort_keys=True)
+        if stand == ARCHIV_STAND:
+            return
+        geschrieben = push_quali(fahrer, quelle) if quali else push_rennen(fahrer, quelle)
+        if geschrieben:
+            ordner = f"quali_{SESSION_TYPE}" if quali else 'rennen'
+            db.reference(f'telemetryDetails/{RACE_NUMBER}/{ordner}').set(
+                {'completedAt': int(time.time() * 1000), 'trackId': TRACK_ID, 'source': quelle, 'fahrer': einzelheiten})
+            print(f"✅ {'Quali' if quali else 'Rennen'} #{RACE_NUMBER} nach Firebase übertragen ({quelle}).")
+        ARCHIV_STAND = stand
     except Exception as e:
         print(f"⚠️ Firebase Archiv-Push fehlgeschlagen: {e}")
 
@@ -564,13 +536,11 @@ print(f"🚀 F1 25 Telemetrie-Diagnose (UDP-Format 2024) gestartet auf Port {UDP
 
 
 def mark_session_inactive():
-    global archive_pushed
     # Sicherheitsnetz: falls weder CHQF (Zielflagge) noch SEND (Session-Ende)
     # den Archiv-Push ausgelöst haben (z.B. bei einem Testlauf ohne echtes
     # Rennende), trotzdem einmal die gesammelten Daten sichern.
-    if firebase_ready and not archive_pushed and LAP_INFO:
+    if LAP_INFO:
         push_archive()
-        archive_pushed = True
 
     # Finaler Zwangs-Push: der reguläre Live-Push ist auf LIVE_PUSH_INTERVAL
     # gedrosselt - Events, die kurz vor dem Beenden (Strg+C) auftreten (z.B.
@@ -618,6 +588,7 @@ try:
                     my_car_index = header.player_car_index
 
                     if CURRENT_SESSION_UID is not None and header.session_uid != CURRENT_SESSION_UID:
+                        push_archive()  # alte Session sichern, falls noch nicht geschehen
                         reset_session_state()
                     CURRENT_SESSION_UID = header.session_uid
 
@@ -634,6 +605,8 @@ try:
                                 TOTAL_LAPS = total_laps
                         if len(data) >= HEADER_SIZE + 7:
                             SESSION_TYPE = data[HEADER_SIZE + 6]
+                        if len(data) >= HEADER_SIZE + 8:
+                            TRACK_ID = struct.unpack_from('<b', data, HEADER_SIZE + 7)[0]
 
                     # ---------------------------------------------------------
                     # PACKET ID 0: MOTION DATA (LiveMap) - x/z-Position jedes
@@ -679,14 +652,26 @@ try:
                             lap = LapData._make(struct.unpack_from(LAP_FMT, data, offset))
                             prev_lapdata = LAP_INFO.get(i)  # Frame VOR dem Überschreiben
                             LAP_INFO[i] = lap
-                            LAST_SEEN[i] = time.time()
+                            bewegung = (lap.current_lap_ms, lap.total_distance, lap.result_status)
+                            if prev_lapdata is None or bewegung != (prev_lapdata.current_lap_ms,
+                                                                    prev_lapdata.total_distance,
+                                                                    prev_lapdata.result_status):
+                                LETZTE_AENDERUNG[i] = time.time()
+
+                            # Aufenthalt in der Boxengasse mitschreiben (Dauer und Standzeit)
+                            if lap.pit_lane_timer_active:
+                                b = BOX_AKTIV.setdefault(i, {'runde': lap.current_lap_num, 'boxengasseMs': 0, 'standMs': 0})
+                                b['boxengasseMs'] = max(b['boxengasseMs'], lap.pit_lane_time_ms)
+                                b['standMs'] = max(b['standMs'], lap.pit_stop_timer_ms)
+                            elif i in BOX_AKTIV:
+                                BOX.setdefault(i, []).append(BOX_AKTIV.pop(i))
 
                             driver_name = DRIVER_NAMES.get(i, f"Auto #{i+1}")
 
                             # DNF / DSQ Event
                             prev_status = DRIVER_STATUS.get(i, 3)
-                            if lap.result_status in (4, 5, 6) and prev_status not in (4, 5, 6):
-                                reason = "AUSGESCHIEDEN (DNF)" if lap.result_status in (4, 6) else "DISQUALIFIZIERT (DSQ)"
+                            if lap.result_status in (4, 5, 6, 7) and prev_status not in (4, 5, 6, 7):
+                                reason = "AUSGESCHIEDEN (DNF)" if lap.result_status != 5 else "DISQUALIFIZIERT (DSQ)"
                                 push_event(f"💥 {driver_name} ist {reason}!")
                             DRIVER_STATUS[i] = lap.result_status
 
@@ -722,7 +707,14 @@ try:
                                     s3_ms = lap.last_lap_ms - s1_ms - s2_ms
                                     if s3_ms > 0:
                                         LAST_SECTOR3[i] = s3_ms
+                                    # fertige Runde merken, Position = Platz beim Überfahren der Linie
+                                    RUNDEN.setdefault(i, {})[prev_lap_num] = {
+                                        'zeit': lap.last_lap_ms, 's1': s1_ms, 's2': s2_ms, 's3': max(s3_ms, 0),
+                                        'gueltig': not prev_lapdata.current_lap_invalid,
+                                        'pos': lap.car_position, 'box': BOX_IN_RUNDE.pop(i, False)}
                             PREV_LAPS[i] = lap.current_lap_num
+                            if lap.pit_status > 0:
+                                BOX_IN_RUNDE[i] = True
 
                     # ---------------------------------------------------------
                     # PACKET ID 3: EVENT DATA (OVTK, FTLP, PENA, SC, Red Flag, ...)
@@ -767,6 +759,8 @@ try:
                                 p_name = DRIVER_NAMES.get(vehicle_idx, f"Auto #{vehicle_idx+1}")
                                 if penalty_type in (0, 1, 2, 4, 6):
                                     PENALTY_COUNT[vehicle_idx] = PENALTY_COUNT.get(vehicle_idx, 0) + 1
+                                    STRAFEN.setdefault(vehicle_idx, []).append(
+                                        (penalty_type, infringement_type, time_sec, lap_num))
 
                                 reason = INFRINGEMENT_TYPES.get(infringement_type, "")
                                 reason_str = f" ({reason})" if reason else ""
@@ -811,16 +805,12 @@ try:
                                 push_event("🔴 DRS deaktiviert")
                             elif code == 'CHQF':
                                 push_event("🏁🏁 ZIELFLAGGE! 🏁🏁")
-                                if not archive_pushed:
-                                    push_archive()
-                                    archive_pushed = True
+                                push_archive()
                             elif code == 'SEND':
                                 # Session-Ende (z.B. nach Verlassen der Session, oder falls CHQF
                                 # in dieser Session-Art nicht feuert, z.B. Training/Zeitfahren) ->
                                 # zusätzlicher, zuverlässiger Trigger für den Archiv-Push.
-                                if not archive_pushed and LAP_INFO:
-                                    push_archive()
-                                    archive_pushed = True
+                                push_archive()
 
                     # ---------------------------------------------------------
                     # PACKET ID 8: FINAL CLASSIFICATION (kommt einmal am Sessionende)
@@ -830,9 +820,8 @@ try:
                         # Reifenstints (inkl. Endrunden) und die beste Runde jedes Autos - deutlich
                         # zuverlässiger als das Live-Mitschneiden.
                         if len(data) >= HEADER_SIZE + 1 + FINAL_SIZE:
-                            n_cars = min(data[HEADER_SIZE], NUM_CARS)
                             final = {}
-                            for i in range(n_cars):
+                            for i in range(NUM_CARS):  # leere Plätze haben pos = 0
                                 off = HEADER_SIZE + 1 + i * FINAL_SIZE
                                 if len(data) < off + FINAL_SIZE:
                                     break
@@ -848,13 +837,14 @@ try:
                                         end_lap = n_laps  # letzter Stint endet mit dem Rennende
                                     stints.append({'compound': visual[k], 'start_lap': prev_end + 1, 'end_lap': end_lap})
                                     prev_end = end_lap
-                                final[i] = {'best_ms': best_ms, 'stints': stints, 'pit_stops': n_pits}
+                                final[i] = {'best_ms': best_ms, 'stints': stints, 'pit_stops': n_pits,
+                                            'pos': pos, 'grid': grid, 'punkte': pts, 'result_status': res_status,
+                                            'total_time': total_t, 'pen_time': pen_t, 'num_pen': n_pen}
                             if final:
+                                if not FINAL_DATA:  # nur einmal in den Ticker, sonst verdrängt er alles
+                                    push_event("🏁 Endergebnis empfangen")
                                 FINAL_DATA = final
-                                if archive_ok():
-                                    push_event("🏁 Endergebnis empfangen - Archiv wird mit offiziellen Daten geschrieben")
-                                    push_archive()
-                                    archive_pushed = True
+                                push_archive()
                     # ---------------------------------------------------------
                     # PACKET ID 4: PARTICIPANTS (Namen) - Größe 60 Bytes, nicht 56!
                     # ---------------------------------------------------------
@@ -871,20 +861,18 @@ try:
 
                             decoded = raw_name.split(b'\x00')[0].decode('utf-8', errors='ignore')
                             clean_name = "".join(c for c in decoded if c.isprintable()).strip()
-                            if clean_name:
-                                DRIVER_NAMES[i] = f"[KI] {clean_name}" if is_ai == 1 else clean_name
-                            elif is_ai == 0 and i not in DRIVER_NAMES:
-                                # Menschlicher Mitspieler, aber das Spiel liefert keinen Namen
-                                # (Privatsphäre-Einstellungen verstecken ihn) - über die team_id
-                                # (die IMMER korrekt ankommt) den passenden Liga-Fahrer zurückschließen.
-                                # Nur EINMAL pro Auto versuchen (i not in DRIVER_NAMES) - das
-                                # Participant-Paket kommt laufend erneut, resolve_hidden_human_name()
-                                # würde sonst bei jedem Aufruf einen weiteren Team-Kandidaten
-                                # "verbrauchen" und die Zuordnung durcheinanderbringen.
-                                fallback_racenet = resolve_hidden_human_name(team_id)
-                                if fallback_racenet:
-                                    DRIVER_NAMES[i] = fallback_racenet
+                            TEILNEHMER[i] = {'name': clean_name, 'team_id': team_id, 'ist_ki': is_ai == 1,
+                                             'startnummer': race_number}
                             DRIVER_TEAM[i] = TEAM_IDS.get(team_id, f"Team {team_id}")
+                        DRIVER_NAMES.update(auswertung.namen_zuordnen(TEILNEHMER, ROSTER, FEST))
+
+                    # ---------------------------------------------------------
+                    # PACKET ID 11: SESSION HISTORY - alle Runden + Sektoren eines Autos
+                    # ---------------------------------------------------------
+                    elif packet_id == 11:
+                        gelesen = auswertung.lese_history(data, HEADER_SIZE)
+                        if gelesen:
+                            HISTORY[gelesen[0]] = gelesen[1]
 
                     # ---------------------------------------------------------
                     # PACKET ID 7: CAR STATUS (Reifen, Strategie) - Größe 55 Bytes
@@ -928,7 +916,7 @@ try:
                         label = f"DU> {name}" if car_idx == my_car_index else name
 
                         status_str = ""
-                        if lap.result_status in (4, 6):
+                        if lap.result_status in (4, 6, 7):
                             status_str = " [OUT]"
                         elif lap.result_status == 5:
                             status_str = " [DSQ]"
@@ -960,6 +948,11 @@ try:
                         print(f"  > {ev}")
                 else:
                     print("  (Keine Events bisher)")
+
+                unklar = [n for n in DRIVER_NAMES.values() if n.startswith('Unbekannt')]
+                if unklar:
+                    print(f"\n⚠️ Fahrer nicht eindeutig: {', '.join(unklar)} -> diese Spieler bitte "
+                          f"ihren Online-Namen im Spiel sichtbar schalten.")
 
                 if last_error_msg:
                     print(f"\n⚠️ Letzter interner Fehler ({last_error_count}x): {last_error_msg}")

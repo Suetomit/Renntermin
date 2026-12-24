@@ -32,7 +32,9 @@ LIVE_PUSH_INTERVAL = 0.5  # Sekunden zwischen Live-Updates (RTDB schonen, aber e
 
 # ---------------- Archiv ----------------
 RACE_SESSION_TYPES = (15, 16, 17)         # Rennen, Rennen 2, Rennen 3
-ARCHIVE_ONLY_RACE = True                  # False = auch Training/Quali archivieren (nur für Tests)
+ARCHIVE_ONLY_RACE = True                  # False = auch Training ins Rennarchiv (nur für Tests)
+QUALI_SESSION_TYPES = (5, 6, 7, 8, 9)     # Q1, Q2, Q3, Kurz-Quali, One-Shot -> .../quali
+SPRINT_QUALI_TYPES = (10, 11, 12, 13, 14) # Sprint-Quali -> .../sprintQuali
 
 # ---------------- Mitspieler mit versteckten Namen ----------------
 # Fallback-Liste (racenet-Name + Team), falls in Firebase noch kein driverRoster gespeichert ist.
