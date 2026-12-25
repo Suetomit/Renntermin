@@ -1,5 +1,5 @@
 // Anpassungen nur für die Beta: Status-Chips, Icons statt Emoji-Tabs, Login-Abgleich.
-import { icon } from './stations.js?v=12';
+import { icon } from './stations.js?v=13';
 
 // main.js zeichnet in der Beta nur die sichtbare Ansicht (spart bei Live-Daten Leistung)
 window.gcNurAktiv = true;

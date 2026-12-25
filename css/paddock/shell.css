@@ -77,23 +77,35 @@ svg.pdi{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #gardenModule div:has(>[data-act=logout]),#pressModule div:has(>[data-act=logout]){display:none!important}
 #v-termin.pd-ich .pick,#v-termin.pd-ich .sub:has(+.pick){display:none}
 #pdOut{display:flex;padding:5px 8px}#pdOut svg{width:17px;height:17px}
-/* Zeitung */
-.pd-zeitung{display:grid;gap:12px;background:#efe8d6;color:#1c1a15;border-radius:6px;padding:12px;font-family:Georgia,'Times New Roman',serif;grid-template-columns:1fr 1fr;grid-template-areas:"kopf kopf" "top top" "a1 a2"}
-.pd-zeitung header{grid-area:kopf;text-align:center;border-bottom:4px double #1c1a15;padding-bottom:6px;font-size:.75rem}
-.pd-zeitung h2{margin:0 0 4px;font:900 clamp(1.6rem,8vw,2.6rem) Georgia,serif}
-.pd-zeitung article{grid-area:top;border-bottom:1px solid #1c1a15;padding-bottom:10px}
-.pd-zeitung article img{width:100%;aspect-ratio:16/9;object-fit:cover;filter:sepia(.25)}
-.pd-zeitung h3{font-size:1.35rem;line-height:1.15;margin:8px 0 4px;text-align:center}
-.pd-zeitung p{font-size:.85rem;line-height:1.45;margin:4px 0}
-.pd-zeitung aside{min-width:0;overflow-wrap:break-word;hyphens:auto}
-.pd-zeitung .a1{grid-area:a1;border-right:1px solid #b9b09a;padding-right:8px}
-.pd-zeitung .a2{grid-area:a2}
-.pd-zeitung h4{margin:0 0 4px;text-transform:uppercase;font-size:.8rem;border-bottom:2px solid #1c1a15}
-.pd-meldung{border-bottom:1px solid #b9b09a;padding:7px 0}
-.pd-meldung summary{cursor:pointer;list-style:none;font-size:.85rem}
-.pd-meldung summary span{display:block;font-size:.68rem;color:#6b6353}
-@media (min-width:700px){.pd-zeitung{grid-template-columns:1fr 2fr 1fr;grid-template-areas:"kopf kopf kopf" "a1 top a2"}.pd-zeitung article{border:0;border-right:1px solid #b9b09a;padding-right:12px}}
-.pd-zeitung details.pd-meldung{background:none!important;color:#1c1a15!important;border:0!important;border-bottom:1px solid #b9b09a!important;border-radius:0!important;margin:0!important;padding:7px 0!important}
-.pd-zeitung details.pd-meldung *{color:inherit!important}
 /* Ohne das übermalt der body-Hintergrund aus site.css die Ebene #pdStage (z-index -1) */
 body{isolation:isolate}
+/* Zeitung: am Handy eine Spalte */
+.pd-zeitung{display:flex;flex-direction:column;gap:18px;background:#f4efe2;color:#1c1a15;border-radius:6px;padding:18px 16px;box-shadow:inset 0 0 36px rgba(40,30,15,.08);font-family:Georgia,'Times New Roman',serif;hyphens:none;overflow-wrap:break-word}
+.pd-zeitung>*{min-width:0}
+.pd-zeitung header{text-align:center;border-top:3px double #6b6353;border-bottom:3px double #6b6353;padding:10px 0 8px;font-size:.75rem;letter-spacing:.04em}
+.pd-zeitung h2{margin:0 0 4px;font:900 clamp(1.6rem,7.5vw,3rem)/1.1 Georgia,serif}
+.pd-zeitung article img{width:100%;aspect-ratio:16/9;object-fit:cover;filter:sepia(.2)}
+.pd-zeitung h3{font-size:1.5rem;line-height:1.2;margin:10px 0 6px;text-align:center}
+.pd-zeitung p{font-size:.9rem;line-height:1.5;margin:6px 0}
+.pd-zeitung h4,.pd-zeitung .pd-archiv>summary{margin:0 0 4px;text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;font-weight:700;border-bottom:1px solid #1c1a15;padding-bottom:6px}
+.pd-klatsch p{padding:10px 0;margin:0;border-bottom:1px dotted #b9b09a}
+.pd-klatsch p:last-of-type{border-bottom:0}
+.pd-teaser{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-content:start}
+.pd-teaser>div{border:1px solid #b9b09a;padding:10px 12px}
+.pd-teaser span,.pd-meldung summary span{display:block;font-size:.68rem;color:#6b6353}
+.pd-teaser p{font-size:.82rem}
+.pd-zeitung details{background:none!important;color:#1c1a15!important;border:0!important;border-radius:0!important;margin:0!important;padding:0!important}
+.pd-zeitung details *{color:inherit!important}
+.pd-zeitung summary{cursor:pointer}
+.pd-zeitung details.pd-meldung{padding:10px 0!important;border-bottom:1px dotted #b9b09a!important}
+.pd-meldung summary{list-style:none;font-size:.88rem}
+/* Desktop: drei Spalten, dafür darf der Media-Pen breiter sein als die übrigen Seiten */
+@media (min-width:900px){
+  #v-presse{width:min(1100px,100vw - 32px);margin-left:calc(50% - min(550px,50vw - 16px))}
+  .pd-zeitung{display:grid;gap:24px;padding:28px;align-items:start;grid-template-columns:minmax(200px,1fr) minmax(0,2fr) minmax(220px,1.15fr);grid-template-rows:auto auto auto 1fr;grid-template-areas:"kopf kopf kopf" "alt top klatsch" "alt teaser klatsch" "alt . klatsch"}
+  .pd-zeitung header{grid-area:kopf}.pd-zeitung article{grid-area:top}.pd-teaser{grid-area:teaser}.pd-klatsch{grid-area:klatsch}.pd-archiv{grid-area:alt}
+  .pd-zeitung:not(:has(.pd-archiv)){grid-template-columns:minmax(0,2fr) minmax(220px,1fr);grid-template-areas:"kopf kopf" "top klatsch" "teaser klatsch" ". klatsch"}
+}
+/* Beschriftung, damit man den Animations-Schalter nicht mit "Nur lesen" verwechselt */
+.pd-sw::before{content:"Anim.";position:absolute;top:100%;left:0;right:0;font:600 .55rem var(--bd);color:var(--mu)}
+@media (max-width:430px){#pdHud{gap:7px;padding-left:10px;padding-right:10px;font-size:.8rem}}

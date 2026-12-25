@@ -1,5 +1,5 @@
 // Anmeldeseite. Speichert wie Garten und Presse unter 'pressLogin'; den PIN prüft der Worker bei der ersten Aktion.
-import { roster, ich } from './hud.js?v=12';
+import { roster, ich } from './hud.js?v=13';
 function zeigen() {
   if (document.getElementById('pdLogin')) return;
   const d = document.createElement('div');
