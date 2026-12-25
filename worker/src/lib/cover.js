@@ -43,6 +43,7 @@ function toB64(buf) {
 // gilt der Entwurf aus dem Interview (c.imagePrompt) oder eine neutrale Szene mit den Teamfarben.
 const SCENE_SYSTEM = 'Du bist Bildredakteurin eines Motorsport-Magazins und schreibst einen Bild-Prompt (Englisch, 30-50 Wörter) für ein KI-Bildmodell. ' +
   'Das Titelbild muss das konkrete Ereignis der Schlagzeile zeigen, sodass man ohne Text erkennt, worum es geht. Regeln: ' +
+  'Jedes Auto ist ein Formel-1-Wagen: schreibe immer "Formula 1 car", nie nur "car" oder "race car". ' +
   '1) Nenne das Hauptmotiv zuerst. 2) Übersetze das Ereignis in eine Szene: Duell, Streit oder Stichelei = zwei Rennwagen Rad an Rad in den Teamfarben der beiden Beteiligten; ' +
   'Sieg = Siegerauto im Parc fermé mit Pokal und Konfetti; Ausfall oder Unfall = qualmendes Auto im Kiesbett vor Reifenstapeln; Strafe = Wagen auf der Streckenbegrenzung, Kommissare am Rand; ' +
   'Aufholjagd = Auto überholt in einer Kurve; Versprechen oder Ausrede = einsames Auto in der geöffneten Garage. ' +
@@ -57,12 +58,18 @@ async function scenePrompt(env, c) {
   } catch (e) { console.error('Bild-Prompt:', e.message || e); return fallback; }
 }
 
+// Bildmodelle malen bei "race car" gern GT- oder Sportwagen. Darum steht die Beschreibung eines Formel-1-Wagens immer
+// vorne (dort wirkt sie am stärksten), und allgemeine Wörter für Autos werden ersetzt.
+const F1 = 'Formula 1 single-seater with four exposed open wheels outside the narrow body, open cockpit with halo bar, long pointed nose, wide front wing, tall rear wing. ';
+const f1Prompt = p => F1 + p.replace(/(?<!Formula (?:1|One) |safety )\b(?:race ?|racing |sports ?)?car(s?)\b/gi, 'Formula 1 car$1');
+
 // Bild erzeugen. Flux liefert { image: base64 }, Stable-Diffusion-Modelle liefern die Bild-Bytes direkt.
 async function runModel(env, prompt) {
   const sd = /stable-diffusion/.test(IMAGE.MODEL);
+  const text = f1Prompt(prompt);
   const input = sd
-    ? { prompt, negative_prompt: 'text, letters, logo, watermark, face', width: 1024, height: 576, num_steps: 8 }
-    : { prompt, steps: IMAGE.STEPS };
+    ? { prompt: text, negative_prompt: 'GT car, sports car, sedan, covered wheels, roof, text, letters, logo, watermark, face', width: 1024, height: 576, num_steps: 8 }
+    : { prompt: text, steps: IMAGE.STEPS };
   const out = await env.AI.run(IMAGE.MODEL, input);
   if (out && typeof out.image === 'string') return { b64: out.image, mime: 'image/jpeg' };
   return { b64: toB64(await new Response(out).arrayBuffer()), mime: 'image/png' };

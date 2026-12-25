@@ -60,7 +60,7 @@ export const INTERVIEW = {
 export const IMAGE = {
   MODEL: '@cf/black-forest-labs/flux-1-schnell', // gute Qualität, kostenlos im Tageskontingent. Quadratisch, die Seite schneidet auf 16:9 zu.
   // Alternative mit echtem 16:9 (1024x576) und Negativ-Prompt: '@cf/bytedance/stable-diffusion-xl-lightning'
-  STEPS: 4,
+  STEPS: 8,         // mehr Schritte (Höchstwert bei Flux), damit die Vorgaben besser getroffen werden
   HIGH_PRIO: 7,     // ab dieser Priorität wird das Bild sofort erzeugt (sonst beim täglichen Check)
   DAILY_HOUR: 21,   // täglicher Check ab 21 Uhr Berliner Zeit
   KEEP: 14,         // so viele Titelblatt-Bilder bleiben in Firebase gespeichert
